@@ -1,41 +1,41 @@
 # 跨境电商上市公司财报问答知识库 — 技术方案文档
 
-> **版本**：v0.2（MVP）  
-> **状态**：已对齐修订  
+> **版本**：v0.2（MVP 定稿）  
+> **状态**：已评审确认  
 > **运行环境基准**：Windows / Python 3.12+（通过 `uv` 管理虚拟环境与依赖）
 
 ---
 
 ## 1. 总体架构与数据流
 
-系统拆分为**离线建库流水线**与**在线问答服务**两条主链路，并通过统一的评测 runner 衔接 10 题分层评测闭环。语料覆盖 10 家深交所跨境电商上市公司的**最新一期年报 + 最新一期半年报（共 20 份 PDF）**。
+系统拆分为**离线建库流水线**与**在线问答服务**两条主链路，并通过统一的评测 runner 衔接 10 题评测闭环。语料覆盖 10 家公司最新一期年报 + 最新一期半年报（共 20 份 PDF）。
 
 ```mermaid
 flowchart LR
     subgraph Offline["离线建库流水线 (Offline Pipeline)"]
-        A["巨潮资讯 cninfo.com.cn<br/>10家 × (最新年报+最新半年报)"] --> B["1. 财报下载器<br/>cninfo.py (20份PDF)"]
+        A["巨潮资讯 cninfo.com.cn<br/>年报 + 半年报 (20 份)"] --> B["1. 财报下载器<br/>downloader.py"]
         B --> C["data/pdfs/*.pdf<br/>+ manifest.json"]
         C --> D["2. PDF解析与表格还原<br/>PyMuPDF + pdfplumber"]
-        D --> E["3. 元数据切块器<br/>公司/模式标签/报告类型/章节/页码"]
-        E --> F["4. 索引构建器<br/>百炼 text-embedding-v4 + jieba BM25"]
+        D --> E["3. 元数据切块器<br/>公司/标签/报告类型/章节/页码"]
+        E --> F["4. 索引构建器<br/>百炼 Embedding + jieba BM25"]
         F --> G[("本地持久化索引<br/>SQLite + NumPy + BM25")]
     end
 
     subgraph Online["在线问答链路 (Online QA)"]
-        U["分栏 Web 前端<br/>公司/模式/报告类型筛选"] --> API["FastAPI 服务<br/>POST /api/qa"]
-        API --> R["三维查询路由<br/>公司 / 模式标签 / 年报或半年报"]
-        R --> H["混合检索器<br/>Vector + BM25 + RRF<br/>+ 公司均衡配额 + 可选 Rerank"]
+        U["分栏 Web 前端<br/>标签快选 + 报告类型筛选"] --> API["FastAPI 服务<br/>POST /api/qa"]
+        API --> R["查询路由<br/>公司/模式标签/报告类型识别"]
+        R --> H["混合检索器<br/>Vector + BM25 + RRF<br/>+ 均衡配额 + 可选 Rerank"]
         G --> H
-        H --> LLM["阿里云百炼 qwen-plus<br/>强制带 [编号] 与报告期出处"]
+        H --> LLM["阿里云百炼 qwen-plus<br/>强制带 [编号] 出处生成"]
         LLM --> API
         API --> U
     end
 
     subgraph Eval["评测闭环 (Evaluation)"]
-        Q["10 道评测题 JSON<br/>含模式标签与全景题标注"] --> Runner["eval_runner.py"]
+        Q["10 道评测题 JSON"] --> Runner["eval_runner.py"]
         Runner --> H
         Runner --> LLM
-        Runner --> Out["逐题明细 + 分层一页纸结论"]
+        Runner --> Out["逐题明细 + 按标签分层一页结论"]
     end
 ```
 
@@ -45,54 +45,26 @@ flowchart LR
 
 | 层级 | 选型 | 选型理由 |
 | :--- | :--- | :--- |
-| **语言与包管理** | Python 3.12 + `uv` | 本机已安装 `uv`；使用 `uv` 锁定 Python 3.12 虚拟环境与依赖版本，确保 `PyMuPDF`、`pdfplumber`、`numpy` 等在 Windows 下全部命中预编译轮子。 |
-| **财报抓取** | `httpx` | 直接请求巨潮资讯公告接口分别抓取 `category_ndbg_szsh`（年报）与 `category_bndbg_szsh`（半年报），支持重试、校验与本地文件回退。 |
-| **PDF 解析与表格还原** | `PyMuPDF (fitz)` + `pdfplumber` | A 股年报与半年报均为原生电子版 PDF；`PyMuPDF` 负责目录与正文，`pdfplumber` 负责带框线表格按行列还原；纯本地零费用、规则可控易测。 |
-| **元数据与文本存储** | `SQLite`（Python 内置） | 零部署、支持按 `company`、`business_model`、`report_type`、`report_year` 多维 SQL 过滤与快速读取原文。 |
-| **向量索引** | `NumPy`（L2 归一化 float32 矩阵） | 20 份财报预计约 25,000~40,000 个 chunk；1024 维矩阵约占 ~100~160MB 内存，全量精确余弦检索耗时 <25ms，零编译兼容坑。 |
-| **关键词索引** | `jieba` + `rank_bm25`（BM25Okapi） | 中文分词加载财报与跨境电商自定义词典（含模式标签、年报/半年报/上半年、财务科目、平台名等），保障精确数字与术语召回。 |
-| **默认云端模型** | **阿里云百炼（DashScope OpenAI 兼容接口）** | 用户已有百炼 Key，国内直连稳定；默认采用 `text-embedding-v4`（1024 维）+ `qwen-plus`；仍保持 `openai` SDK 协议解耦，随时可切其他兼容平台。 |
-| **Web 服务与前端** | `FastAPI` + `Uvicorn` + 原生分栏单页 | 零前端构建负担，支持模式标签组筛选、报告类型切换与 `[1]` 角标联动高亮出处卡片，API 易于自动化测试与后续演进。 |
-| **测试框架** | `pytest` + `FastAPI TestClient` | 覆盖配置/模式标签、下载过滤、PDF 解析/表格还原/跨页拼接、三维路由、混合检索、API 契约与 Mock 端到端链路。 |
+| **语言与包管理** | Python + `uv` | 本机已具备 `uv` 与 Python 环境；`uv` 可锁定兼容 Python 版本与依赖锁文件，避免跨版本二进制轮子冲突。 |
+| **财报抓取** | `httpx` | 直接请求巨潮资讯公告检索接口获取 10 家公司最新年报与半年报 PDF（共 20 份），支持断点续传、重试与本地文件回退。 |
+| **PDF 解析与表格还原** | `PyMuPDF (fitz)` + `pdfplumber` | A 股年报/半年报为原生电子版 PDF；`PyMuPDF` 提取目录与正文极快，`pdfplumber` 对带框线财务表行列还原准确；纯本地零费用、规则可控易测。 |
+| **元数据与文本存储** | `SQLite`（Python 内置） | 零部署、支持按公司、模式标签、报告类型（`annual` / `semi_annual`）、章节精准 SQL 过滤与随机读取 chunk 原文。 |
+| **向量索引** | `NumPy`（L2 归一化矩阵 + 矩阵点积） | 20 份报告约 25,000~35,000 个 chunk；1024 维 float32 矩阵约 100~140MB 内存，全量精确余弦检索耗时 <20ms，彻底避开 Windows 下重型向量库编译与兼容坑。 |
+| **关键词索引** | `jieba` + `rank_bm25`（BM25Okapi） | 中文分词辅以财报/跨境电商自定义词典（如“归母净利润”“亚马逊”“海外仓”“半年报”“毛利率”），对财务科目、数字、公司名命中极稳。 |
+| **模型调用（默认阿里云百炼）** | `openai` Python SDK（指向百炼兼容端点 `dashscope.aliyuncs.com/compatible-mode/v1`） | 默认采用阿里云百炼 `text-embedding-v4`（1024 维）+ `qwen-plus`；同时保持 OpenAI 兼容协议解耦配置，可随时切换 `qwen-max` 或其他兼容服务商。 |
+| **Web 服务与前端** | `FastAPI` + `Uvicorn` + 原生分栏单页（HTML/CSS/JS + Marked.js） | 无重型前端构建负担，样式、标签快选、报告类型筛选与 `[1]` 角标联动高亮交互完全可控，单条命令启动，API 易于自动化测试。 |
+| **测试框架** | `pytest` + `FastAPI TestClient` | 覆盖配置/模式标签、解析器、表格还原、切块、BM25/向量/RRF 融合、公司/报告类型路由、API 契约与端到端 Mock 问答测试。 |
 
 ---
 
-## 3. 阿里云百炼模型默认配置与预估费用
-
-### 3.1 模型与接口限制说明
-- **OpenAI 兼容 Base URL**：`https://dashscope.aliyuncs.com/compatible-mode/v1`（中国内地北京地域标准入口）
-- **默认 Embedding 模型**：`text-embedding-v4`
-  - 向量维度：默认 **1024 维**（支持 64~2048 可选，1024 维在精度与存储/速度间最均衡）；
-  - **关键接口约束**：百炼 OpenAI 兼容模式单次批量请求最多 **10 条文本**（`EMBEDDING_BATCH_SIZE=10`），单条上限 8,192 Token；代码层强制分批并做限流重试与断点缓存，防止重复计费。
-- **默认 LLM 模型**：`qwen-plus`（支持 128K 上下文，中文财报表格归纳与遵循引用格式表现稳定；如追求极致复杂推理可随时在 `.env` 切换为 `qwen-max`）。
-- **可选 Rerank**：默认留空关闭（`Vector + BM25 + RRF` 已能稳定运行）；需要时可配置百炼 `gte-rerank` 精排接口。
-
-### 3.2 MVP 全流程费用预估（按阿里云百炼标准原价测算）
-
-> 参考百炼中国内地按量付费标准原价（不计新人 100 万 Token 免费额度与资源包折扣）：
-> - `text-embedding-v4`：**0.50 元 / 百万 Token**（仅计输入）
-> - `qwen-plus`（0~128K 阶梯）：输入 **0.80 元 / 百万 Token**，输出 **2.00 元 / 百万 Token**
-
-| 阶段 | 规模估算 | Token 消耗估算 | 预估费用（元） |
-| :--- | :--- | :--- | :---: |
-| **1. 20 份财报全量向量建库** | 10 份年报(~250页/份) + 10 份半年报(~150页/份) ≈ 4,000 页，约 30,000~38,000 chunks（含元数据前缀与 overlap） | 输入约 **350 万 ~ 500 万 Token** | **¥1.75 ~ ¥2.50** |
-| **2. 单公司/局部问答（调试+展示）** | 每次召回 8~10 chunks（约 7K 输入 + 0.8K 输出），估算调试 40 次 | 输入 ~28 万 + 输出 ~3.2 万 Token | **¥0.29** |
-| **3. 全景 10 公司问答（调试+展示）** | 每次召回 18~20 chunks（约 16K 输入 + 1.5K 输出），估算调试 15 次 | 输入 ~24 万 + 输出 ~2.3 万 Token | **¥0.24** |
-| **4. 10 道正式评测题跑批（含复跑 2 轮）** | 10 题 × 2 轮（单公司与全景混合，平均 12K 输入 + 1.2K 输出） | 输入 ~24 万 + 输出 ~2.4 万 Token | **¥0.24** |
-| **合计（单次完整建库 + 开发调试 + 评测）** | — | — | **约 ¥2.5 ~ ¥3.5** |
-
-> **成本控制设计**：离线建库时对每个 `chunk_id + content_hash` 做本地向量缓存（断点续建），即使中途网络中断或重调检索逻辑也**无需重复消耗 Embedding 费用**；即便中途调整切块策略全量重建 1 次索引，整个 MVP 总 API 花费仍可稳定控制在 **¥6 以内**。
-
----
-
-## 4. 目录结构规划
+## 3. 目录结构规划
 
 ```text
 跨境电商上市公司财报问答知识库/
 ├── AGENTS.md                       # 工程规范（测试 + commit 约束）
-├── pyproject.toml                  # 项目元数据、依赖与 pytest 配置
-├── .env.example                    # 阿里云百炼默认配置模板
-├── .gitignore                      # 忽略 .env、PDF 大文件、索引产物与缓存
+├── pyproject.toml                  # 依赖与 pytest 配置
+├── .env.example                    # 阿里云百炼默认配置模板（LLM / Embedding / Rerank）
+├── .gitignore                      # 忽略 .env、大体积 PDF、索引缓存等
 ├── README.md                       # 快速启动、建库与复现指南
 ├── docs/
 │   ├── PRD.md                      # 产品设计文档
@@ -102,164 +74,186 @@ flowchart LR
 ├── src/
 │   └── finqa/
 │       ├── __init__.py
-│       ├── config.py               # .env 加载 + 10 家公司/商业模式标签/别名配置
-│       ├── models.py               # Pydantic 数据模型（Company/Report/Chunk/Query/Citation）
+│       ├── config.py               # .env 与 10 家公司/模式标签/别名配置清单
+│       ├── models.py               # Pydantic 数据模型（Company/Report/Chunk/Query/Citation 等）
 │       ├── ingest/
-│       │   ├── cninfo.py           # 巨潮资讯年报 + 半年报检索与下载（20 份）
+│       │   ├── cninfo.py           # 巨潮资讯年报 + 半年报检索与下载脚本
 │       │   ├── pdf_parser.py       # PyMuPDF + pdfplumber 正文/表格提取与跨页拼接
-│       │   └── chunker.py          # 报告类型/章节/页码感知切块与表头单位保留
+│       │   └── chunker.py          # 章节/页码/报告类型感知切块与表格整块/分片策略
 │       ├── index/
 │       │   ├── store.py            # SQLite 元数据存储 + NumPy 向量矩阵读写
-│       │   ├── bm25_index.py       # jieba 分词（含财报与模式词典）+ BM25 索引
-│       │   ├── embedder.py         # 百炼/OpenAI 兼容分批 Embedding 客户端（<=10条/批 + 缓存）
+│       │   ├── bm25_index.py       # jieba 分词（含财报词典）+ BM25 索引
+│       │   ├── embedder.py         # 阿里云百炼批量 Embedding 客户端（batch<=10、限流重试、断点缓存）
 │       │   └── builder.py          # 离线建库编排入口
 │       ├── rag/
-│       │   ├── router.py           # 三维路由：公司 / 商业模式标签 / 报告类型(年报|半年报)
+│       │   ├── router.py           # 公司名、模式标签、报告类型（年报/半年报）识别与模式判定
 │       │   ├── retriever.py        # Vector + BM25 + RRF + 均衡配额 + 可选 Rerank
-│       │   ├── prompts.py          # 严格引用溯源 + 严禁混用年报/半年报口径 Prompt
-│       │   └── qa_engine.py        # 问答主链路（路由 -> 检索 -> 生成 -> 引用校验）
+│       │   ├── prompts.py          # 严格引用溯源与报告期口径区分 Prompt
+│       │   └── qa_engine.py        # 问答主链路（检索 -> 生成 -> 引用校验）
 │       ├── web/
 │       │   ├── app.py              # FastAPI 应用与路由定义
 │       │   └── static/             # 分栏单页前端（index.html / styles.css / app.js）
 │       └── eval/
-│           ├── questions.json      # 10 道评测题库（含模式分层与报告类型维度）
+│           ├── questions.json      # 10 道评测题库（含业务模式与全景标记）
 │           └── runner.py           # 评测跑批与 Markdown/JSON 明细导出
 ├── scripts/
-│   ├── download_reports.py         # CLI：下载 10 家 × 2 类共 20 份财报
+│   ├── download_reports.py         # CLI：下载 20 份财报（10 年报 + 10 半年报）
 │   ├── build_index.py              # CLI：解析 PDF 并构建混合索引
 │   └── run_eval.py                 # CLI：执行 10 题评测
 ├── data/                           # （默认 .gitignore 大文件）
 │   ├── pdfs/                       # 20 份财报 PDF + manifest.json
-│   ├── parsed/                     # 中间解析 JSONL（方便抽样验收表格还原）
-│   ├── index/                      # chunks.db + embeddings.npy + bm25.pkl + emb_cache.sqlite
+│   ├── parsed/                     # 中间解析 JSONL（方便调试解析与抽样验收）
+│   ├── index/                      # chunks.db + embeddings.npy + bm25.pkl
 │   └── eval_outputs/               # 评测原始日志与逐题归因表
 └── tests/                          # 单元测试与集成测试
 ```
 
 ---
 
-## 5. 核心模块详细设计
+## 4. 核心模块详细设计
 
-### 5.1 配置与数据模型（`config.py` & `models.py`）
-- **10 家公司元数据注册表**：每家公司配置 `company`（简称）、`stock_code`、`exchange`、`board`、`primary_model`（主商业模式标签）、`model_tags`（支持复合标签，如乐歌股份 `["自有品牌", "服务型"]`、三态股份 `["平台型卖家", "服务型"]`）、`aliases`（口语简称与核心业务别名，如 `["安克", "Anker"]`、`["中国制造网", "焦点"]`）。
-- **报告类型枚举（`ReportType`）**：
-  - `annual` → 中文展示 `"年报"`（巨潮分类：`category_ndbg_szsh`）
-  - `semi_annual` → 中文展示 `"半年报"`（巨潮分类：`category_bndbg_szsh`）
-- **模式标签枚举（`BusinessModelTag`）**：`自有品牌`、`平台型卖家`、`B2B平台`、`服务型`。
-
-### 5.2 财报采集模块（`ingest/cninfo.py`）
-1. **双类别拉取**：对每家公司依次请求巨潮资讯公告检索接口（`http://www.cninfo.com.cn/new/hisAnnouncement/query`）：
-   - 拉取 `category_ndbg_szsh` 最新 1 份完整年报全文；
-   - 拉取 `category_bndbg_szsh` 最新 1 份完整半年报全文；
-   - 合计产出 **20 份 PDF**，文件命名规范：`{stock_code}_{company}_{report_year}_{report_type}.pdf`（例如 `300866_安克创新_2025_annual.pdf`、`300866_安克创新_2026_semi_annual.pdf`）。
+### 4.1 财报采集模块（`ingest/cninfo.py`）
+1. **双报告类型抓取**：调用巨潮资讯公开查询接口（`http://www.cninfo.com.cn/new/hisAnnouncement/query`），按股票代码 + 深交所板块（`szse`）分别查询两类公告：
+   - 年度报告全文：`category_ndbg_szsh` → `report_type="annual"`
+   - 半年度报告全文：`category_bndbg_szsh` → `report_type="semi_annual"`
 2. **精准过滤规则**：
-   - 剔除标题包含 `摘要`、`英文`、`更正`、`补充`、`提示性`、`取消`、`已取消`、`审核`、`鉴证`、`财务报表`（单独报表非完整报告）的公告；
-   - 校验下载文件头为 `%PDF-` 且页数 ≥ 20 页，避免误下简短公告。
-3. **本地导入与清单**：生成 `data/pdfs/manifest.json`，支持 `--local-dir` 扫描本地已下载文件自动补齐清单。
+   - 年报优先选取标题匹配 `YYYY年年度报告`（或含“全文”）的最新一期；半年报优先选取标题匹配 `YYYY年半年度报告` 的最新一期；
+   - 排除包含 `摘要`、`英文`、`更正`、`修订`、`补充`、`提示性`、`取消`、`已取消` 的非正文公告（若最新全文为“更新后/修订版”则按最新披露时间择优并记录）。
+3. **本地容错与清单**：
+   - 下载完成后写入 `data/pdfs/manifest.json`（含 `company`, `stock_code`, `business_model`, `report_type`, `report_year`, `report_period`, `title`, `announcement_time`, `source_url`, `file_path`, `sha256`）；
+   - 文件命名统一为 `{stock_code}_{company}_{report_year}_{report_type}.pdf`（例如 `300866_安克创新_2025_annual.pdf`、`300866_安克创新_2026_semi_annual.pdf`）；
+   - 支持 `--local-dir` 扫描本地手动放入的 PDF，若个别接口受限可用内置浏览器下载至 `data/pdfs/` 无缝接续。
 
-### 5.3 PDF 解析、表格按行列还原与切块（`ingest/pdf_parser.py` & `chunker.py`）
-1. **章节识别**：合并 PDF 内置书签（`doc.get_toc()`）与 A 股年报/半年报章节正则（`^第[一二三四五六七八九十]+节`、`^[一二三四五六七八九十]+、`），维护当前 `section` 与 `subsection`。
-2. **页眉页脚剔除**：按页面上下 y 坐标边界（顶/底 7%）及页眉/页码特征过滤干扰行。
-3. **表格按行列还原与去重**：
-   - 使用 `pdfplumber` 提取带框线表格网格与 `bbox`，清洗单元格内异常断行，输出标准 Markdown 表格；
-   - 提取正文时排除表格 `bbox` 内区域，彻底避免表内文字重复出现。
-4. **跨页续表拼接**：检测页尾表格 + 次页首表格（中间无正文且列数一致），合并为逻辑表格，自动去除重复表头并记录 `page_start ~ page_end`。
-5. **切块与元数据注入**：
-   - 正文块 600~800 字（overlap 100 字，不跨一级章节）；
-   - 表格块 ≤ 1500 字整表保留，超长表按行分片且每片保留表头与表格紧邻前文中的**单位说明行（如“单位：元”）**；
-   - 每个 chunk 均携带完整元数据：`company`、`stock_code`、`business_model`、`model_tags`、`report_year`、`report_type`、`report_period_label`（如 `"2025年年报"` / `"2026年半年报"`）、`section`、`subsection`、`page_start`、`page_end`、`chunk_type`。
+### 4.2 PDF 解析、表格按行列还原与切块（`ingest/pdf_parser.py` & `chunker.py`）
+按页执行结构化解析：
+1. **章节识别（Section Tracker）**：读取 PDF 内置书签（`doc.get_toc()`）并叠加 A 股年报/半年报标准正则（如 `^第[一二三四五六七八九十]+节\s+.+`、`^[一二三四五六七八九十]+、.+`）逐页维护当前 `section` 与 `subsection`。
+2. **页眉页脚剔除**：结合页面顶部/底部 y 坐标阈值（顶部 7%、底部 7%）与页眉/页码正则过滤干扰行。
+3. **表格按行列还原与正文去重**：
+   - 使用 `pdfplumber` 提取每页表格网格及包围盒（`bbox`），清理单元格异常软换行并转换为标准 **Markdown 表格**；
+   - 正文提取时剔除落在表格 `bbox` 内的文字，避免重复提取。
+4. **跨页续表拼接**：相邻页首尾连续表格且列数一致时自动合并，去重重复表头，保留跨页范围 `page_start ~ page_end`。
+5. **切块策略（Chunking）**：
+   - **正文块（`chunk_type="text"`）**：按段落/二级标题聚合，目标长度 **600~800 字**，相邻块 **100 字 overlap**，不跨一级章节。
+   - **表格块（`chunk_type="table"`）**：≤1500 字整表保留，顶部注入上下文头（含**金额单位说明行**如“单位：元”与报告期）；超长表按行分片并在每个分片自动重复表头与单位行。
 
-#### 核心 Chunk 数据模型示例
+#### 核心 Chunk 数据模型
 ```json
 {
-  "chunk_id": "300729_2026_semi_annual_p015_c002",
-  "company": "乐歌股份",
-  "stock_code": "300729",
+  "chunk_id": "300866_2026_semi_annual_p008_c002",
+  "company": "安克创新",
+  "stock_code": "300866",
   "business_model": "自有品牌",
-  "model_tags": ["自有品牌", "服务型"],
-  "report_year": 2026,
   "report_type": "semi_annual",
-  "report_period_label": "2026年半年报",
+  "report_year": 2026,
+  "report_period": "2026半年报",
+  "report_title": "安克创新2026年半年度报告",
   "section": "第三节 管理层讨论与分析",
-  "subsection": "二、主营业务分析",
-  "page_start": 15,
-  "page_end": 16,
+  "subsection": "二、主要财务数据",
+  "page_start": 8,
+  "page_end": 8,
   "chunk_type": "table",
-  "content": "单位：元\n| 分业务 | 本报告期 | 上年同期 | 同比增减 |\n| --- | --- | --- | --- |\n...",
+  "content": "单位：元\n| 项目 | 本报告期 | 上年同期 | 本报告期比上年同期增减 |\n| --- | --- | --- | --- |\n...",
   "char_count": 685
 }
 ```
 
-### 5.4 三维查询路由与混合检索（`rag/router.py` & `retriever.py`）
-1. **报告类型路由（`report_type`）**：
-   - 若前端手动选定 `annual` 或 `semi_annual`，严格执行过滤；
-   - 否则自动解析问题关键词：命中“半年报 / 中报 / 上半年 / 1-6月 / H1” → `semi_annual`；命中“年报 / 全年 / 年度报告 / 去年全年” → `annual`；命中“年报和半年报 / 对比年报与中报”或均未提及 → `all`（两类均参与检索，并在跨公司全景对比时优先按最新一致口径提示对齐）。
-2. **公司与商业模式标签路由**：
-   - 优先级 1：前端手动勾选的公司或商业模式标签；
-   - 优先级 2：自动识别问题中的具体公司名/别名/代码；
-   - 优先级 3：自动识别问题中的商业模式关键词（如“自有品牌 / 品牌出海”→ 5 家，“平台型卖家 / 泛品 / 铺货”→ 4 家，“服务型 / 海外仓 / 跨境物流”→ 2 家，“B2B平台 / 中国制造网”→ 1 家）；
-   - 优先级 4：均未指定或命中全景触发词（“这10家 / 全部 / 所有 / 行业 / 横向对比 / 排名”）→ 全行业 10 家公司全景均衡模式。
-3. **混合检索与融合**：
-   - 候选池内分别取向量 Top-M 与 BM25 Top-M，按 RRF（$k=60$）融合；
-   - 多公司/按模式分层/全景场景下按公司配额均衡召回（默认单公司 `top_k=8`；2~5 家 `per_company_k=4`；6~10 家 `per_company_k=2`）；
-   - 可选调用 Rerank API 精排，返回完整分项得分（`vec_score` / `bm25_score` / `rrf_score` / `rerank_score`）。
+### 4.3 混合索引、报告类型与模式标签检索（`index/` & `rag/router.py`, `retriever.py`）
+1. **向量索引（百炼 `text-embedding-v4`）**：
+   - 拼接 `f"{company}({business_model}) {report_period} {section}\n{content}"` 调用百炼 Embedding API（维度默认 `1024`）；
+   - **严格遵守百炼兼容接口单次请求限制**：`EMBEDDING_BATCH_SIZE=10`（上限 10 条/请求），支持指数退避重试与按 `chunk_id` 断点缓存至本地，避免重复计费。
+2. **BM25 索引**：
+   - 加载 `jieba` 并注入财报/跨境电商自定义词典（10 家公司全称/简称、4 类模式标签、年报/半年报关键词、财务指标名与跨境平台名），构建 `BM25Okapi` 索引。
+3. **三维度查询路由（`router.py`）**：
+   - **维度 A — 公司 / 模式标签识别**：
+     - 优先级 1：前端手动勾选的公司列表或模式标签；
+     - 优先级 2：自动识别问句中的公司简称/别名/代码（如“安克”→“安克创新”，“中国制造网”→“焦点科技”）；
+     - 优先级 3：识别问句中的**业务模式标签**（如“自有品牌”→ `[安克创新, 赛维时代, 致欧科技, 巨星科技]`，“平台型卖家”→ `[华凯易佰, 跨境通, 吉宏股份]`，“服务型/海外仓/物流”→ `[乐歌股份, 三态股份]`，“B2B 平台”→ `[焦点科技]`）。
+   - **维度 B — 报告类型识别（防年报/半年报串台）**：
+     - 优先级 1：前端手动选择报告类型（`all` / `annual` / `semi_annual`）；
+     - 优先级 2：自动识别问句关键词：含 `半年报 / 中报 / 上半年 / 半年度 / H1 / 最新进展` → 过滤 `semi_annual`；含 `年报 / 年度报告 / 全年` → 过滤 `annual`；未指明或同时提及两者 → `all`（双期同检并由 Prompt 显式区分口径）。
+   - **维度 C — 召回配额模式**：
+     - 单公司（`single_company`）：过滤该公司，取 Top-K（默认 `top_k=8`）；
+     - 多公司或按模式标签对比（`multi_company`）：按目标公司集合均衡配额（每家 `per_company_k=3~4`）；
+     - 全行业全景（`panoramic`）：命中“全部/这10家/行业/排名/横向对比”或未指定公司与标签时，对全部 10 家公司均衡召回（每家 `per_company_k=2`，共约 20 块）。
+4. **RRF 混合融合与可选 Rerank**：
+   - 向量 Top-M 与 BM25 Top-M 按 RRF 融合（$k=60$）；若配置可选 Rerank 接口且前端开启开关，则二次精排；保留 `vec_score`、`bm25_score`、`rrf_score`、`rerank_score` 透传至前端与评测日志。
 
-### 5.5 问答生成与防口径混淆 Prompt（`rag/prompts.py`）
-- 上下文块强制标头：`[i] {company}（{business_model}） | {report_period_label} | {section} | 第{page_start}~{page_end}页 | {chunk_type}`。
-- System Prompt 增加专门针对 **年报 vs 半年报** 的硬约束：
-  1. 严格基于片段回答，关键数字与事实必须附 `[i]` 出处编号；
-  2. **严禁混淆报告期口径**：回答每个数据时必须明确标出所属报告期（如“2025年报”或“2026半年报”），绝不可将 A 公司的全年营收直接与 B 公司的半年度营收放进同一列比较而不加区分；
-  3. 跨公司对比优先输出 Markdown 表格，并列出公司对应的**商业模式标签**列与**报告期**列；召回缺失项明确填“召回片段未披露”。
+### 4.4 问答生成与引用溯源约束（`rag/prompts.py` & `qa_engine.py`）
+- **编号格式**：每个召回块标头明确包含 `[i] 公司：{company}（{business_model}） | 报告：{report_period} | 章节：{section} | 页码：第{page_start}~{page_end}页 | 类型：{chunk_type}`。
+- **System Prompt 硬约束**：
+  1. 严格基于召回片段作答，严禁编造未出现的财务数字；
+  2. 每条关键数字与结论必须附带 `[i]` 引用编号，并明确说明口径是**年报（全年）**还是**半年报（上半年）**，严禁将半年报数据误当全年数据对比；
+  3. 明确核对金额单位（元 / 万元 / 亿元），做跨公司或跨模式标签对比时优先使用 Markdown 表格呈现（并附模式标签列）；
+  4. 若某家公司在召回片段中缺失对应指标，明确标注“召回片段未披露”。
+- **引用校验**：正则提取回答中实际引用的 `[i]` 编号，标记每个出处 `cited: true/false`。
 
-### 5.6 后端 API 契约（`web/app.py`）
+### 4.5 后端 API 与分栏前端设计（`web/`）
+#### 核心 API 契约
 | Method & Path | 说明 | 核心请求 / 响应字段 |
 | :--- | :--- | :--- |
-| `GET /api/health` | 健康检查与索引统计 | `{status, indexed_companies, indexed_reports, total_chunks, llm_model, embedding_model}` |
-| `GET /api/companies` | 获取 10 家公司、模式标签及已入库年报/半年报清单 | `[{company, stock_code, business_model, model_tags, reports: [{report_year, report_type, chunk_count}]}]` |
-| `POST /api/qa` | 核心问答接口 | Req: `{question, companies?: string[], model_tags?: string[], report_type?: "all"\|"annual"\|"semi_annual", top_k?: int, per_company_k?: int, use_rerank?: bool}`<br/>Res: `{answer, mode, detected_companies, detected_model_tags, resolved_report_type, citations: [...], latency_ms}` |
-| `GET /api/chunks/{chunk_id}` | 查看 chunk 原文与前后邻接块 | `{chunk, prev_chunk_id, next_chunk_id}` |
+| `GET /api/health` | 健康检查与索引状态 | `{status, indexed_companies, indexed_reports, total_chunks, llm_model, embedding_model, rerank_enabled}` |
+| `GET /api/companies` | 获取已入库公司、模式标签与双期报告状态 | `[{company, stock_code, business_model, reports: [{report_type, report_year, report_period, chunk_count, page_count}]}]` |
+| `POST /api/qa` | 核心问答接口 | Req: `{question, companies?: string[], business_models?: string[], report_type?: "auto"\|"all"\|"annual"\|"semi_annual", top_k?: int, per_company_k?: int, use_rerank?: bool}`<br/>Res: `{answer, mode, resolved_report_type, detected_companies, detected_models, citations: [{index, chunk_id, company, business_model, report_type, report_period, section, page_start, page_end, chunk_type, content, cited, scores}], latency_ms}` |
+| `GET /api/chunks/{chunk_id}` | 查看单个 chunk 详情（含前后邻接 chunk 预览） | `{chunk, prev_chunk_id, next_chunk_id}` |
+
+#### 前端交互亮点
+- **按模式标签一键快选**：顶部/侧边提供 4 个业务模式标签快捷胶囊（`自有品牌` / `平台型卖家` / `服务型/复合型` / `B2B 平台`），点击即可一键勾选/取消对应公司；支持报告类型三态切换（`自动识别` / `仅年报` / `仅半年报` / `全部`）。
+- **角标联动与表格渲染**：正文中 `[1]` 角标可点击，右侧自动滚动并高亮对应出处卡片；卡片顶部用醒目徽章区分 `年报` vs `半年报` 与 `模式标签`，表格原生渲染为清晰数据表。
+
+### 4.6 10 题评测与分层归因框架（`eval/`）
+- **题库格式（`src/finqa/eval/questions.json`）**：含 `id`、`category`、`is_panoramic`、`expected_report_type`、`target_models`、`target_companies`、`question`、`expected_key_points`。
+- **统一归因标签**：`PASS` / `PARTIAL` / `FAIL_RETRIEVAL` / `FAIL_TABLE_PARSE` / `FAIL_PERIOD_MIXUP`（年报与半年报口径混淆）/ `FAIL_AGGREGATION` / `FAIL_HALLUCINATION`。
+- **一页结论（`docs/EVAL_SUMMARY.md`）**：按**题型**与**业务模式标签**双维度汇总准确率与典型翻车案例归因。
 
 ---
 
-## 6. 环境配置设计（`.env.example`）
+## 5. 默认模型配置与阿里云百炼费用预估
 
-默认指向**阿里云百炼（DashScope OpenAI 兼容模式）**，只需填入百炼 `API Key` 即可运行，且支持独立替换任意模块供应商：
-
+### 5.1 `.env.example`（默认阿里云百炼 OpenAI 兼容端点）
 ```ini
-# 默认模型配置：阿里云百炼（DashScope OpenAI 兼容接口）
-# 填入你的百炼 API Key（形如 sk-xxxxxxxxxxxxxxxx）即可直接运行
-DASHSCOPE_API_KEY=
-
-# LLM 问答模型（未单独设置 LLM_API_KEY 时自动复用 DASHSCOPE_API_KEY）
+# 阿里云百炼 OpenAI 兼容配置（统一填入百炼 DASHSCOPE API Key 即可）
 LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-LLM_API_KEY=
+LLM_API_KEY=sk-your-dashscope-api-key
 LLM_MODEL=qwen-plus
 
-# Embedding 向量模型（注意：百炼 text-embedding-v4 单批上限为 10 条）
 EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
-EMBEDDING_API_KEY=
+EMBEDDING_API_KEY=sk-your-dashscope-api-key
 EMBEDDING_MODEL=text-embedding-v4
 EMBEDDING_DIMENSIONS=1024
+# 注意：阿里云百炼 text-embedding-v4 兼容接口单次请求上限为 10 条
 EMBEDDING_BATCH_SIZE=10
 
-# 可选：Rerank 精排模型（留空则仅使用 Vector + BM25 + RRF）
+# 可选：Rerank 精排配置（留空则使用 Vector + BM25 + RRF）
 RERANK_BASE_URL=
 RERANK_API_KEY=
 RERANK_MODEL=
 ```
 
+### 5.2 MVP 全流程费用预估（20 份报告建库 + 调试 + 10 题评测）
+按阿里云百炼官方标准按量计费估算（实际单价以百炼控制台实时账单页为准，新用户免费额度可进一步抵扣）：
+
+| 环节 | 模型 | 计费参考单价 | 预估用量 | 预估费用（人民币） |
+| :--- | :--- | :--- | :--- | :---: |
+| **一次性向量建库（10 年报 + 10 半年报）** | `text-embedding-v4` | 输入 ¥0.50 / 百万 Token（输出免费） | 约 4,000–5,500 页，400–550 万字 ≈ **500–700 万 Token** | **¥2.5 ~ ¥3.5** |
+| **日常调试 + 单公司提问（约 40 次）** | `qwen-plus` | 输入 ¥0.80 / 百万 Token<br/>输出 ¥2.00 / 百万 Token | 单次约 8K 输入 + 1K 输出 Token | **¥0.3 ~ ¥0.5** |
+| **跨公司 / 按标签全景提问（约 20 次）** | `qwen-plus` | 同上 | 单次约 20K 输入 + 2K 输出 Token | **¥0.4 ~ ¥0.6** |
+| **10 道评测题（含 2~3 轮重跑调优）** | `qwen-plus` | 同上 | 约 30 次问答（单公司 + 全景混合） | **¥0.4 ~ ¥0.7** |
+| **MVP 合计** | `text-embedding-v4` + `qwen-plus` | — | — | **约 ¥4 ~ ¥6** |
+
+> **成本控制设计**：向量建库结果持久化保存在 `data/index/embeddings.npy` 并支持按 `chunk_id` 增量/断点缓存，后续修改检索权重、Prompt、前端样式或重跑评测**均不会重复消耗 Embedding 费用**；若个别复杂全景题尝试切换 `qwen-max`（标准输入约 ¥2.40 / 输出约 ¥9.60 / 百万 Token），总费用仍可控在 ¥10 以内。
+
 ---
 
-## 7. 测试策略与分阶段实施计划
+## 6. 测试策略与分阶段实施计划
 
 严格遵循 [AGENTS.md](../AGENTS.md) 规范，**每个里程碑改动均配套自动化测试，确保全部测试通过后提交独立 `git commit`**：
 
 | 阶段 | 目标内容 | 测试与验收重点 | 对应 Commit |
 | :---: | :--- | :--- | :--- |
-| **M0** | PRD 与技术方案文档定稿（含 20 份财报、模式标签与百炼费用测算） | 文档完整性、10 家公司、4 类模式标签、20 份语料与百炼配置校验 | `docs: update PRD and tech design for 20 reports, model tags and Bailian` |
-| **M1** | 项目骨架、`pyproject.toml`、`.gitignore`、`.env.example`、`config.py`、`models.py`、`README.md` | 配置解析、`DASHSCOPE_API_KEY` 回退逻辑、10 家公司与模式标签映射、Pydantic 模型单测 | `feat: initialize M1 project skeleton, config and data models` |
-| **M2** | 巨潮资讯下载脚本 + 实测拉取 10 家 × 2 类共 20 份最新年报/半年报 PDF | 年报/半年报过滤规则单测（Mock HTTP）+ 20 份真实 PDF 校验 | `feat: add cninfo annual and semi-annual report downloader` |
-| **M3** | PDF 解析、表格行列还原、跨页拼接与含报告类型/模式标签的元数据切块 | 表格还原、去重、跨页拼接、章节/页码/报告类型切块单测 + 真实财报抽检 | `feat: implement PDF parser, table restoration and metadata chunker` |
-| **M4** | SQLite + NumPy 向量（百炼分批≤10+断点缓存）+ jieba BM25 + 三维路由 + QA 引擎 | 向量/BM25/RRF 融合、公司/模式/报告类型三维路由、防口径混淆 Prompt 与 Mock QA 测试 | `feat: implement hybrid index, 3D router and QA engine` |
-| **M5** | FastAPI 服务 + 分栏问答单页前端 + 20 份财报全量建库联调 | FastAPI 接口契约测试（`TestClient`）+ 浏览器端到端验证与交付截图 | `feat: add FastAPI backend and split-pane QA web UI` |
-| **M6** | 录入 10 道评测题（你指定 + 补齐至 10 题）、跑批核验与按模式分层的一页纸结论 | 评测 runner 单测 + 10 题完整跑批归因 + 交付 `EVAL_SUMMARY.md` 与截图 | `feat: add 10-question layered eval suite and conclusion report` |
+| **M0（已完成）** | PRD 与技术方案文档定稿（含 20 份语料、4 类模式标签、百炼模型与费用测算） | 文档完整性、10 家公司、模式标签与百炼配置校验测试 | `docs: revise PRD and tech design for 20 reports, model tags and DashScope` |
+| **M1** | 项目骨架、`pyproject.toml`、`.env.example`、配置清单与 Pydantic 数据模型 | 配置加载、`.env` 解析、10 家公司/4 类模式标签/别名映射、数据模型校验单测 | `feat: initialize M1 project skeleton, config and data models` |
+| **M2** | 巨潮资讯年报 + 半年报下载脚本 + 拉取 20 份最新财报 PDF | 公告过滤规则单测（年报/半年报 Mock HTTP）+ 20 份真实 PDF 完整性校验 | `feat: add cninfo annual and semi-annual report downloader` |
+| **M3** | PDF 解析、表格行列还原、跨页拼接与元数据切块 | 合成/抽样 PDF 表格还原、去重、跨页拼接、报告类型/章节/页码切块单测 + 抽检 | `feat: implement PDF parser, table restoration and chunker` |
+| **M4** | SQLite + NumPy 向量 + jieba BM25 + RRF + 三维路由（公司/标签/报告期）+ QA 引擎 | 融合检索、公司/模式标签/报告类型路由、百炼 batch<=10 封装、引用解析与 Mock 集成测试 | `feat: implement hybrid index, router and QA engine` |
+| **M5** | FastAPI 服务 + 分栏问答单页前端（标签快选 + 报告类型筛选 + 角标联动）+ 建库联调 | FastAPI 接口契约测试（`TestClient`）+ 浏览器端到端验证与交付截图 | `feat: add FastAPI backend and split-pane QA web UI` |
+| **M6** | 录入 10 道评测题（含你指定的业务题）、跑批核验与按模式标签分层的一页纸结论 | 评测 runner 单测 + 10 题完整跑批归因 + 交付 `EVAL_SUMMARY.md` 与截图 | `feat: add 10-question eval suite and final conclusion report` |
