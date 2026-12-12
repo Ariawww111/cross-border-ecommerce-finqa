@@ -14,7 +14,7 @@ from finqa.models import BusinessModel, CompanyInfo
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 DEFAULT_DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
-DEFAULT_LLM_MODEL = "qwen-plus"
+DEFAULT_LLM_MODEL = "qwen3.8-flash"
 DEFAULT_EMBEDDING_MODEL = "text-embedding-v4"
 DEFAULT_EMBEDDING_DIMENSIONS = 1024
 DEFAULT_EMBEDDING_BATCH_SIZE = 10

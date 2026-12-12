@@ -65,6 +65,7 @@ def test_get_company_by_name_code_and_alias() -> None:
 def test_load_settings_defaults_to_dashscope() -> None:
     settings = load_settings(environ={})
     assert settings.llm_base_url == DEFAULT_DASHSCOPE_BASE_URL
+    assert settings.llm_model == "qwen3.8-flash"
     assert settings.llm_model == DEFAULT_LLM_MODEL
     assert settings.embedding_base_url == DEFAULT_DASHSCOPE_BASE_URL
     assert settings.embedding_model == DEFAULT_EMBEDDING_MODEL

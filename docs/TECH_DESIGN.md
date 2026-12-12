@@ -26,7 +26,7 @@ flowchart LR
         API --> R["查询路由<br/>公司/模式标签/报告类型识别"]
         R --> H["混合检索器<br/>Vector + BM25 + RRF<br/>+ 均衡配额 + 可选 Rerank"]
         G --> H
-        H --> LLM["阿里云百炼 qwen-plus<br/>强制带 [编号] 出处生成"]
+        H --> LLM["阿里云百炼 qwen3.8-flash<br/>强制带 [编号] 出处生成"]
         LLM --> API
         API --> U
     end
@@ -51,7 +51,7 @@ flowchart LR
 | **元数据与文本存储** | `SQLite`（Python 内置） | 零部署、支持按公司、模式标签、报告类型（`annual` / `semi_annual`）、章节精准 SQL 过滤与随机读取 chunk 原文。 |
 | **向量索引** | `NumPy`（L2 归一化矩阵 + 矩阵点积） | 20 份报告约 25,000~35,000 个 chunk；1024 维 float32 矩阵约 100~140MB 内存，全量精确余弦检索耗时 <20ms，彻底避开 Windows 下重型向量库编译与兼容坑。 |
 | **关键词索引** | `jieba` + `rank_bm25`（BM25Okapi） | 中文分词辅以财报/跨境电商自定义词典（如“归母净利润”“亚马逊”“海外仓”“半年报”“毛利率”），对财务科目、数字、公司名命中极稳。 |
-| **模型调用（默认阿里云百炼）** | `openai` Python SDK（指向百炼兼容端点 `dashscope.aliyuncs.com/compatible-mode/v1`） | 默认采用阿里云百炼 `text-embedding-v4`（1024 维）+ `qwen-plus`；同时保持 OpenAI 兼容协议解耦配置，可随时切换 `qwen-max` 或其他兼容服务商。 |
+| **模型调用（默认阿里云百炼）** | `openai` Python SDK（指向百炼兼容端点 `dashscope.aliyuncs.com/compatible-mode/v1`） | 默认采用阿里云百炼 `text-embedding-v4`（1024 维）+ `qwen3.8-flash`；同时保持 OpenAI 兼容协议解耦配置，可随时切换 `qwen-max` 或其他兼容服务商。 |
 | **Web 服务与前端** | `FastAPI` + `Uvicorn` + 原生分栏单页（HTML/CSS/JS + Marked.js） | 无重型前端构建负担，样式、标签快选、报告类型筛选与 `[1]` 角标联动高亮交互完全可控，单条命令启动，API 易于自动化测试。 |
 | **测试框架** | `pytest` + `FastAPI TestClient` | 覆盖配置/模式标签、解析器、表格还原、切块、BM25/向量/RRF 融合、公司/报告类型路由、API 契约与端到端 Mock 问答测试。 |
 
@@ -214,7 +214,7 @@ flowchart LR
 # 阿里云百炼 OpenAI 兼容配置（统一填入百炼 DASHSCOPE API Key 即可）
 LLM_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 LLM_API_KEY=sk-your-dashscope-api-key
-LLM_MODEL=qwen-plus
+LLM_MODEL=qwen3.8-flash
 
 EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 EMBEDDING_API_KEY=sk-your-dashscope-api-key
@@ -235,10 +235,10 @@ RERANK_MODEL=
 | 环节 | 模型 | 计费参考单价 | 预估用量 | 预估费用（人民币） |
 | :--- | :--- | :--- | :--- | :---: |
 | **一次性向量建库（10 年报 + 10 半年报）** | `text-embedding-v4` | 输入 ¥0.50 / 百万 Token（输出免费） | 约 4,000–5,500 页，400–550 万字 ≈ **500–700 万 Token** | **¥2.5 ~ ¥3.5** |
-| **日常调试 + 单公司提问（约 40 次）** | `qwen-plus` | 输入 ¥0.80 / 百万 Token<br/>输出 ¥2.00 / 百万 Token | 单次约 8K 输入 + 1K 输出 Token | **¥0.3 ~ ¥0.5** |
-| **跨公司 / 按标签全景提问（约 20 次）** | `qwen-plus` | 同上 | 单次约 20K 输入 + 2K 输出 Token | **¥0.4 ~ ¥0.6** |
-| **10 道评测题（含 2~3 轮重跑调优）** | `qwen-plus` | 同上 | 约 30 次问答（单公司 + 全景混合） | **¥0.4 ~ ¥0.7** |
-| **MVP 合计** | `text-embedding-v4` + `qwen-plus` | — | — | **约 ¥4 ~ ¥6** |
+| **日常调试 + 单公司提问（约 40 次）** | `qwen3.8-flash` | 输入 ¥0.80 / 百万 Token<br/>输出 ¥2.70 / 百万 Token | 单次约 8K 输入 + 1K 输出 Token | **¥0.35 ~ ¥0.55** |
+| **跨公司 / 按标签全景提问（约 20 次）** | `qwen3.8-flash` | 同上 | 单次约 20K 输入 + 2K 输出 Token | **¥0.45 ~ ¥0.65** |
+| **10 道评测题（含 2~3 轮重跑调优）** | `qwen3.8-flash` | 同上 | 约 30 次问答（单公司 + 全景混合） | **¥0.45 ~ ¥0.75** |
+| **MVP 合计** | `text-embedding-v4` + `qwen3.8-flash` | — | — | **约 ¥4 ~ ¥6** |
 
 > **成本控制设计**：向量建库结果持久化保存在 `data/index/embeddings.npy` 并支持按 `chunk_id` 增量/断点缓存，后续修改检索权重、Prompt、前端样式或重跑评测**均不会重复消耗 Embedding 费用**；若个别复杂全景题尝试切换 `qwen-max`（标准输入约 ¥2.40 / 输出约 ¥9.60 / 百万 Token），总费用仍可控在 ¥10 以内。
 

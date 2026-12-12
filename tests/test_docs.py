@@ -51,7 +51,7 @@ class TestDesignDocuments(unittest.TestCase):
             "FastAPI",
             "dashscope.aliyuncs.com/compatible-mode/v1",
             "text-embedding-v4",
-            "qwen-plus",
+            "qwen3.8-flash",
             "EMBEDDING_BATCH_SIZE=10",
             "semi_annual",
             "category_bndbg_szsh",
