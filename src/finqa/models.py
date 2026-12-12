@@ -229,6 +229,14 @@ class QARequest(BaseModel):
         return stripped
 
 
+class TokenUsage(BaseModel):
+    """LLM / embedding token usage reported by the provider."""
+
+    prompt_tokens: int = Field(default=0, ge=0)
+    completion_tokens: int = Field(default=0, ge=0)
+    total_tokens: int = Field(default=0, ge=0)
+
+
 class QAResponse(BaseModel):
     """Response payload for POST /api/qa."""
 
@@ -238,4 +246,5 @@ class QAResponse(BaseModel):
     detected_companies: list[str] = Field(default_factory=list)
     detected_models: list[BusinessModel] = Field(default_factory=list)
     citations: list[CitationItem] = Field(default_factory=list)
+    usage: TokenUsage | None = None
     latency_ms: int = Field(ge=0)

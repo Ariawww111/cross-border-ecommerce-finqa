@@ -15,8 +15,8 @@ REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 DEFAULT_DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
 DEFAULT_LLM_MODEL = "qwen3.8-flash"
-DEFAULT_EMBEDDING_MODEL = "text-embedding-v4"
-DEFAULT_EMBEDDING_DIMENSIONS = 1024
+DEFAULT_EMBEDDING_MODEL = "text-embedding-async-v2"
+DEFAULT_EMBEDDING_DIMENSIONS = 1536
 DEFAULT_EMBEDDING_BATCH_SIZE = 10
 DASHSCOPE_MAX_EMBEDDING_BATCH_SIZE = 10
 
@@ -176,6 +176,7 @@ class AppSettings(BaseModel):
     embedding_base_url: str = DEFAULT_DASHSCOPE_BASE_URL
     embedding_api_key: str = ""
     embedding_model: str = DEFAULT_EMBEDDING_MODEL
+    query_embedding_model: str = ""
     embedding_dimensions: int = Field(default=DEFAULT_EMBEDDING_DIMENSIONS, ge=64, le=4096)
     embedding_batch_size: int = Field(default=DEFAULT_EMBEDDING_BATCH_SIZE, ge=1, le=64)
 
@@ -184,6 +185,29 @@ class AppSettings(BaseModel):
     rerank_model: str = ""
 
     data_dir: Path = Field(default_factory=lambda: REPO_ROOT / "data")
+
+    @property
+    def is_async_embedding(self) -> bool:
+        return "async" in self.embedding_model.lower()
+
+    @property
+    def effective_query_embedding_model(self) -> str:
+        """Pair async batch document models with their same-space synchronous query model."""
+        if self.query_embedding_model.strip():
+            return self.query_embedding_model.strip()
+        if "-async-" in self.embedding_model:
+            return self.embedding_model.replace("-async-", "-")
+        return self.embedding_model
+
+    @property
+    def dashscope_api_base(self) -> str:
+        """Native DashScope REST API base URL (/api/v1) derived from embedding_base_url."""
+        base = self.embedding_base_url.strip().rstrip("/")
+        if "/compatible-mode/v1" in base:
+            return base.split("/compatible-mode/v1")[0] + "/api/v1"
+        if base.endswith("/api/v1"):
+            return base
+        return "https://dashscope.aliyuncs.com/api/v1"
 
     @property
     def effective_embedding_batch_size(self) -> int:
@@ -268,6 +292,7 @@ def load_settings(
         embedding_api_key=embedding_api_key,
         embedding_model=env.get("EMBEDDING_MODEL", DEFAULT_EMBEDDING_MODEL).strip()
         or DEFAULT_EMBEDDING_MODEL,
+        query_embedding_model=env.get("QUERY_EMBEDDING_MODEL", "").strip(),
         embedding_dimensions=int(
             env.get("EMBEDDING_DIMENSIONS", str(DEFAULT_EMBEDDING_DIMENSIONS))
         ),

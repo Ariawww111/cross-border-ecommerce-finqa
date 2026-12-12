@@ -68,8 +68,11 @@ def test_load_settings_defaults_to_dashscope() -> None:
     assert settings.llm_model == "qwen3.8-flash"
     assert settings.llm_model == DEFAULT_LLM_MODEL
     assert settings.embedding_base_url == DEFAULT_DASHSCOPE_BASE_URL
+    assert settings.embedding_model == "text-embedding-async-v2"
     assert settings.embedding_model == DEFAULT_EMBEDDING_MODEL
-    assert settings.embedding_dimensions == 1024
+    assert settings.is_async_embedding is True
+    assert settings.effective_query_embedding_model == "text-embedding-v2"
+    assert settings.embedding_dimensions == 1536
     assert settings.embedding_batch_size == 10
     assert settings.effective_embedding_batch_size == 10
     assert settings.llm_configured is False
