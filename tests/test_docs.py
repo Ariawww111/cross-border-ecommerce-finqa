@@ -21,24 +21,29 @@ TARGET_COMPANIES = [
     ("巨星科技", "002444"),
 ]
 
+BUSINESS_MODEL_TAGS = ["自有品牌", "平台型卖家", "B2B平台", "服务型"]
+
 
 class TestDesignDocuments(unittest.TestCase):
-    def test_prd_exists_and_covers_all_target_companies(self) -> None:
+    def test_prd_exists_and_covers_all_target_companies_and_tags(self) -> None:
         self.assertTrue(PRD_PATH.is_file(), "docs/PRD.md should exist")
         content = PRD_PATH.read_text(encoding="utf-8")
-        self.assertGreater(len(content), 500)
+        self.assertGreater(len(content), 800)
 
         for name, code in TARGET_COMPANIES:
             self.assertIn(name, content, f"PRD missing company: {name}")
             self.assertIn(code, content, f"PRD missing stock code: {code}")
 
-        for keyword in ["MVP", "cninfo.com.cn", "BM25", "跨公司", "一页结论"]:
+        for tag in BUSINESS_MODEL_TAGS:
+            self.assertIn(tag, content, f"PRD missing business model tag: {tag}")
+
+        for keyword in ["20 份", "年报", "半年报", "cninfo.com.cn", "BM25", "跨公司", "一页结论"]:
             self.assertIn(keyword, content, f"PRD missing core keyword: {keyword}")
 
-    def test_tech_design_exists_and_covers_core_modules(self) -> None:
+    def test_tech_design_exists_and_covers_bailian_and_core_modules(self) -> None:
         self.assertTrue(TECH_DESIGN_PATH.is_file(), "docs/TECH_DESIGN.md should exist")
         content = TECH_DESIGN_PATH.read_text(encoding="utf-8")
-        self.assertGreater(len(content), 1000)
+        self.assertGreater(len(content), 1500)
 
         required_keywords = [
             "PyMuPDF",
@@ -48,10 +53,17 @@ class TestDesignDocuments(unittest.TestCase):
             "jieba",
             "RRF",
             "FastAPI",
-            "LLM_BASE_URL",
-            "EMBEDDING_BASE_URL",
+            "阿里云百炼",
+            "dashscope.aliyuncs.com/compatible-mode/v1",
+            "text-embedding-v4",
+            "qwen-plus",
+            "EMBEDDING_BATCH_SIZE=10",
+            "report_type",
+            "semi_annual",
+            "category_bndbg_szsh",
+            "model_tags",
+            "预估费用",
             "POST /api/qa",
-            "cninfo.com.cn",
         ]
         for keyword in required_keywords:
             self.assertIn(keyword, content, f"TECH_DESIGN missing keyword: {keyword}")
