@@ -1,0 +1,36 @@
+# Python
+__pycache__/
+*.py[cod]
+*$py.class
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+dist/
+build/
+
+# Virtual environments
+.venv/
+venv/
+ENV/
+
+# Secrets & local config
+.env
+.env.local
+
+# Generated large data & index artifacts
+data/pdfs/*.pdf
+data/parsed/*.jsonl
+data/parsed/*.json
+data/index/*.db
+data/index/*.npy
+data/index/*.pkl
+data/index/*.json
+data/eval_outputs/*.json
+data/eval_outputs/*.md
+
+# OS / IDE
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
