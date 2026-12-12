@@ -242,3 +242,36 @@ def test_parse_synthetic_ruled_table_pdf_deduplicates_body_text(tmp_path: Path) 
     # Table cells must NOT duplicate inside body text blocks:
     assert "30514" not in combined_text
     assert "2545" not in combined_text
+
+
+def test_real_parsed_corpus_if_present_is_complete_and_unique() -> None:
+    parsed_dir = Path(__file__).resolve().parent.parent / "data" / "parsed"
+    jsonl_files = sorted(parsed_dir.glob("*.jsonl")) if parsed_dir.is_dir() else []
+    if len(jsonl_files) < 20:
+        return
+
+    assert len(jsonl_files) == 20
+    seen_ids: set[str] = set()
+    companies: set[str] = set()
+    report_types: dict[str, set[ReportType]] = {}
+
+    for path in jsonl_files:
+        chunks = load_chunks_jsonl(path)
+        assert len(chunks) >= 200, f"Too few chunks in {path.name}: {len(chunks)}"
+        table_count = sum(1 for c in chunks if c.chunk_type == ChunkType.TABLE)
+        text_count = sum(1 for c in chunks if c.chunk_type == ChunkType.TEXT)
+        assert table_count >= 50, f"Too few table chunks in {path.name}: {table_count}"
+        assert text_count >= 50, f"Too few text chunks in {path.name}: {text_count}"
+
+        for c in chunks:
+            assert c.chunk_id not in seen_ids, f"Duplicate chunk_id: {c.chunk_id}"
+            seen_ids.add(c.chunk_id)
+            companies.add(c.company)
+            report_types.setdefault(c.company, set()).add(c.report_type)
+
+    assert len(companies) == 10
+    for company, rtypes in report_types.items():
+        assert rtypes == {ReportType.ANNUAL, ReportType.SEMI_ANNUAL}, (
+            f"{company} missing report type: {rtypes}"
+        )
+
