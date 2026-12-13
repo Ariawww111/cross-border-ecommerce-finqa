@@ -346,7 +346,13 @@ class DashScopeAsyncEmbedder:
                         headers=headers,
                         json={"model": self._query_model, "input": batch, "encoding_format": "float"},
                     )
-                    compat_resp.raise_for_status()
+                    if compat_resp.status_code != 200:
+                        detail = compat_resp.text[:300]
+                        if "Arrearage" in detail or "overdue-payment" in detail:
+                            raise RuntimeError(
+                                "阿里云百炼账号余额不足/欠费 (Arrearage)，请先在百炼控制台充值后重试。"
+                            )
+                        compat_resp.raise_for_status()
                     compat_body = compat_resp.json()
                     items = sorted(compat_body["data"], key=lambda x: int(x["index"]))
                     vecs = l2_normalize(
@@ -358,6 +364,8 @@ class DashScopeAsyncEmbedder:
                     break
                 except Exception as exc:
                     last_err = exc
+                    if "Arrearage" in str(exc) or "余额不足" in str(exc):
+                        break
                     if attempt < 3:
                         time.sleep(1.0 * (attempt + 1))
             if last_err is not None:

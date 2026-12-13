@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>跨境电商上市公司财报问答知识库 · MVP</title>
+  <link rel="stylesheet" href="/static/styles.css" />
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <div class="brand-icon" aria-hidden="true">财</div>
+      <div>
+        <h1>跨境电商上市公司财报问答知识库 <span class="badge badge-mvp">MVP</span></h1>
+        <p class="subtitle">10 家深交所跨境电商 · 2025 年报 + 2026 半年报 · 混合检索带出处溯源</p>
+      </div>
+    </div>
+    <div class="topbar-meta">
+      <span id="corpusBadge" class="status-pill">正在加载索引状态...</span>
+      <span id="modelBadge" class="status-pill status-pill-muted">Vector + BM25 + RRF</span>
+    </div>
+  </header>
+
+  <main class="workspace">
+    <!-- LEFT PANE: FILTERS + QA CONVERSATION + COMPOSER -->
+    <section class="pane pane-left">
+      <div class="filter-panel">
+        <div class="filter-row">
+          <span class="filter-label">模式标签快选</span>
+          <div id="modelTagList" class="chip-group"></div>
+          <button id="clearCompaniesBtn" type="button" class="link-btn" title="恢复为问题自动识别公司范围">重置为自动识别</button>
+        </div>
+
+        <div class="filter-row">
+          <span class="filter-label">目标公司 <small id="selectedCountHint">(自动识别)</small></span>
+          <div id="companyChipList" class="chip-group chip-group-compact"></div>
+        </div>
+
+        <div class="filter-row controls-row">
+          <div class="control-item">
+            <span class="filter-label">报告期</span>
+            <div id="reportTypeGroup" class="segmented" role="radiogroup" aria-label="报告类型筛选">
+              <button type="button" class="seg-btn active" data-value="auto">自动识别</button>
+              <button type="button" class="seg-btn" data-value="annual">仅年报</button>
+              <button type="button" class="seg-btn" data-value="semi_annual">仅半年报</button>
+              <button type="button" class="seg-btn" data-value="all">全部双期</button>
+            </div>
+          </div>
+
+          <div class="control-item">
+            <label class="toggle-control" for="enableThinkingToggle" title="默认关闭以保持秒级响应；复杂推理时可勾选开启 qwen3.8-flash 深度思考">
+              <input id="enableThinkingToggle" type="checkbox" />
+              <span class="toggle-label">深度思考 (enable_thinking)</span>
+            </label>
+          </div>
+
+          <div class="control-item compact-selects">
+            <label>
+              单公司 Top-K
+              <select id="topKSelect">
+                <option value="6">6</option>
+                <option value="8" selected>8</option>
+                <option value="12">12</option>
+              </select>
+            </label>
+            <label>
+              每家配额
+              <select id="perCompanyKSelect">
+                <option value="2" selected>2</option>
+                <option value="3">3</option>
+                <option value="4">4</option>
+              </select>
+            </label>
+            <label id="rerankLabel" class="toggle-control toggle-muted" for="useRerankToggle">
+              <input id="useRerankToggle" type="checkbox" disabled />
+              <span class="toggle-label">Rerank</span>
+            </label>
+          </div>
+        </div>
+      </div>
+
+      <div id="chatStream" class="chat-stream">
+        <div id="welcomeBox" class="welcome-box">
+          <h2>开始提问 · 每一条数据均带年报/半年报精准出处</h2>
+          <p>支持单公司深度查表、年报/半年报口径区分、按业务模式标签对比（自有品牌 / 平台型卖家 / 服务型 / B2B 平台），以及 10 家公司全景横向对比。</p>
+          <div class="sample-grid">
+            <button type="button" class="sample-card" data-q="安克创新2025年报的营业收入、分渠道收入构成以及亚马逊渠道占比分别是多少？">
+              <span class="sample-tag tag-single">单公司 · 2025年报</span>
+              <strong>安克创新分渠道收入与亚马逊占比</strong>
+              <span>检验双行合并表头与纵向合并单元格表格还原</span>
+            </button>
+            <button type="button" class="sample-card" data-q="乐歌股份2026半年报中公共海外仓业务的收入规模、仓库布局和毛利率表现如何？">
+              <span class="sample-tag tag-semi">单公司 · 2026半年报</span>
+              <strong>乐歌股份半年报公共海外仓进展</strong>
+              <span>检验半年报口径防串台与业务细节召回</span>
+            </button>
+            <button type="button" class="sample-card" data-q="对比自有品牌类公司（安克创新、致欧科技、赛维时代、巨星科技）2026半年报的营业收入与盈利表现">
+              <span class="sample-tag tag-model">按模式标签对比</span>
+              <strong>自有品牌 4 家 2026 半年报横向对比</strong>
+              <span>检验模式标签路由与多公司均衡召回</span>
+            </button>
+            <button type="button" class="sample-card" data-q="这10家跨境电商上市公司在2025年报中主要面临哪些共性外部风险（如关税、汇率、海运费或平台规则）？请按模式标签归纳。">
+              <span class="sample-tag tag-panoramic">10 家全行业全景题</span>
+              <strong>全行业 10 家 2025 年报共性风险全景梳理</strong>
+              <span>检验 10 家均衡配额覆盖与按模式标签分层总结</span>
+            </button>
+          </div>
+        </div>
+      </div>
+
+      <form id="qaForm" class="composer">
+        <textarea
+          id="questionInput"
+          rows="2"
+          placeholder="输入你的财报问题，例如：安克创新2025年报营业收入与亚马逊渠道占比分别是多少？（Enter 发送，Shift+Enter 换行）"
+        ></textarea>
+        <button id="sendBtn" type="submit" class="primary-btn">
+          <span class="btn-text">发送提问</span>
+        </button>
+      </form>
+    </section>
+
+    <!-- RIGHT PANE: CITATIONS & RETRIEVED EVIDENCE -->
+    <aside class="pane pane-right">
+      <div class="citations-header">
+        <div>
+          <h2>引用出处与召回片段</h2>
+          <p id="citationsSummary" class="citations-subtitle">提问后此处展示带公司、模式标签、报告期、章节、页码的原文与表格</p>
+        </div>
+        <div class="segmented segmented-sm" id="citationFilterGroup">
+          <button type="button" class="seg-btn active" data-filter="all">全部召回</button>
+          <button type="button" class="seg-btn" data-filter="cited">仅看已引用</button>
+        </div>
+      </div>
+
+      <div id="citationsList" class="citations-list">
+        <div class="empty-citations">
+          <div class="empty-icon">§</div>
+          <p>暂无召回片段</p>
+          <span>点击左侧示例问题或输入提问后，点击回答中的 <code>[1]</code> <code>[2]</code> 角标即可在此处联动高亮对应财报原文与表格。</span>
+        </div>
+      </div>
+    </aside>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

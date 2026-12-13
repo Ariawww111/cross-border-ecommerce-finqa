@@ -21,6 +21,11 @@ def parse_args(argv: list[str] | None = None) -> argparse.Namespace:
     parser.add_argument("--models", nargs="*", default=None)
     parser.add_argument("--top-k", type=int, default=8)
     parser.add_argument("--per-company-k", type=int, default=2)
+    parser.add_argument(
+        "--thinking",
+        action="store_true",
+        help="Enable model deep thinking mode (default: disabled).",
+    )
     return parser.parse_args(argv)
 
 
@@ -36,6 +41,7 @@ def main(argv: list[str] | None = None) -> int:
         report_type=args.report_type,
         top_k=args.top_k,
         per_company_k=args.per_company_k,
+        enable_thinking=args.thinking,
     )
     resp = engine.answer(req)
 

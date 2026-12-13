@@ -172,6 +172,7 @@ class AppSettings(BaseModel):
     llm_model: str = DEFAULT_LLM_MODEL
     llm_temperature: float = Field(default=0.1, ge=0.0, le=2.0)
     llm_max_tokens: int = Field(default=2048, ge=128, le=32768)
+    llm_enable_thinking: bool = False
 
     embedding_base_url: str = DEFAULT_DASHSCOPE_BASE_URL
     embedding_api_key: str = ""
@@ -287,6 +288,8 @@ def load_settings(
         llm_model=env.get("LLM_MODEL", DEFAULT_LLM_MODEL).strip() or DEFAULT_LLM_MODEL,
         llm_temperature=float(env.get("LLM_TEMPERATURE", "0.1")),
         llm_max_tokens=int(env.get("LLM_MAX_TOKENS", "2048")),
+        llm_enable_thinking=env.get("LLM_ENABLE_THINKING", "false").strip().lower()
+        in ("1", "true", "yes", "on"),
         embedding_base_url=env.get("EMBEDDING_BASE_URL", DEFAULT_DASHSCOPE_BASE_URL).strip()
         or DEFAULT_DASHSCOPE_BASE_URL,
         embedding_api_key=embedding_api_key,

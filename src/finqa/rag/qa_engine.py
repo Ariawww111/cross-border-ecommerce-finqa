@@ -18,7 +18,12 @@ from finqa.rag.router import route_query
 
 
 class LLMClient(Protocol):
-    def generate(self, messages: list[dict[str, str]]) -> tuple[str, TokenUsage]:
+    def generate(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        enable_thinking: bool = False,
+    ) -> tuple[str, TokenUsage]:
         """Generate assistant text and report token usage."""
         ...
 
@@ -34,19 +39,32 @@ class OpenAICompatibleLLMClient:
         model: str,
         temperature: float = 0.1,
         max_tokens: int = 2048,
+        default_enable_thinking: bool = False,
     ) -> None:
+        self.base_url = base_url
         self.model = model
         self.temperature = temperature
         self.max_tokens = max_tokens
+        self.default_enable_thinking = default_enable_thinking
         self.client = OpenAI(base_url=base_url, api_key=api_key)
 
-    def generate(self, messages: list[dict[str, str]]) -> tuple[str, TokenUsage]:
-        resp = self.client.chat.completions.create(
-            model=self.model,
-            messages=messages,  # type: ignore[arg-type]
-            temperature=self.temperature,
-            max_tokens=self.max_tokens,
-        )
+    def generate(
+        self,
+        messages: list[dict[str, str]],
+        *,
+        enable_thinking: bool | None = None,
+    ) -> tuple[str, TokenUsage]:
+        thinking = self.default_enable_thinking if enable_thinking is None else enable_thinking
+        kwargs: dict = {
+            "model": self.model,
+            "messages": messages,
+            "temperature": self.temperature,
+            "max_tokens": self.max_tokens,
+        }
+        if "dashscope.aliyuncs.com" in self.base_url.lower() or "qwen" in self.model.lower():
+            kwargs["extra_body"] = {"enable_thinking": thinking}
+
+        resp = self.client.chat.completions.create(**kwargs)
         text = (resp.choices[0].message.content or "").strip()
         raw_usage = resp.usage
         usage = TokenUsage(
@@ -82,12 +100,19 @@ class QAEngine:
                 detected_companies=plan.detected_companies,
                 detected_models=plan.detected_models,
                 citations=[],
+                enable_thinking=request.enable_thinking,
                 usage=TokenUsage(),
                 latency_ms=latency_ms,
             )
 
         messages = build_qa_messages(request.question, retrieved, mode=plan.mode)
-        answer_text, usage = self.llm.generate(messages)
+        try:
+            answer_text, usage = self.llm.generate(
+                messages,
+                enable_thinking=request.enable_thinking,
+            )
+        except TypeError:
+            answer_text, usage = self.llm.generate(messages)
         cited_indices = extract_cited_indices(answer_text, max_index=len(retrieved))
 
         citations = [
@@ -107,6 +132,7 @@ class QAEngine:
             detected_companies=plan.detected_companies,
             detected_models=plan.detected_models,
             citations=citations,
+            enable_thinking=request.enable_thinking,
             usage=usage,
             latency_ms=latency_ms,
         )
@@ -129,5 +155,6 @@ def create_qa_engine_from_settings(settings: AppSettings) -> QAEngine:
         model=settings.llm_model,
         temperature=settings.llm_temperature,
         max_tokens=settings.llm_max_tokens,
+        default_enable_thinking=settings.llm_enable_thinking,
     )
     return QAEngine(retriever=retriever, llm=llm)
