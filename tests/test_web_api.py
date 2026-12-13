@@ -210,3 +210,14 @@ def test_openai_compatible_llm_passes_enable_thinking_extra_body() -> None:
 
     llm.generate([{"role": "user", "content": "hi"}], enable_thinking=True)
     assert captured_kwargs[-1]["extra_body"] == {"enable_thinking": True}
+
+
+def test_deliverable_screenshots_exist_and_are_valid_png() -> None:
+    screenshots_dir = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
+    for name in ("qa_single_company.png", "qa_cross_company.png"):
+        path = screenshots_dir / name
+        assert path.is_file(), f"Missing deliverable screenshot: {path}"
+        data = path.read_bytes()
+        assert data[:8] == b"\x89PNG\r\n\x1a\n", f"Invalid PNG header: {path}"
+        assert len(data) > 20_000, f"Screenshot unexpectedly small: {path}"
+
