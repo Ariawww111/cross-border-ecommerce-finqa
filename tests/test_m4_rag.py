@@ -444,3 +444,32 @@ def test_build_index_cache_hybrid_retrieval_and_qa_engine(tmp_path: Path) -> Non
     msgs = build_qa_messages("测试", [], mode=RetrievalMode.PANORAMIC)
     assert len(msgs) == 2
     assert extract_cited_indices("结论见 [1]、[2, 3] 和 [99]。", max_index=3) == {1, 2, 3}
+
+
+def test_real_hybrid_index_if_present_is_complete_and_searchable() -> None:
+    index_dir = Path(__file__).resolve().parent.parent / "data" / "index"
+    store = IndexStore(index_dir)
+    bm25_path = index_dir / "bm25.pkl"
+    if not (store.exists() and bm25_path.is_file()):
+        return
+
+    store.load()
+    bm25 = BM25Index.load(bm25_path)
+    assert store.total_chunks == 12378
+    assert store.dimensions == 1536
+    assert bm25.size == store.total_chunks
+
+    stats = store.get_company_report_stats()
+    assert len(stats) == 10
+    for entry in stats:
+        rtypes = {r["report_type"] for r in entry["reports"]}
+        assert rtypes == {"annual", "semi_annual"}, f"Incomplete reports for {entry['company']}"
+
+    # Verify filtered BM25 + vector search work cleanly on real index without API calls.
+    anker_annual_rows = store.filter_row_indices(companies=["安克创新"], report_type="annual")
+    assert len(anker_annual_rows) == 729
+    bm25_hits = bm25.search("营业收入 亚马逊 销售渠道", candidate_indices=anker_annual_rows, top_k=5)
+    assert len(bm25_hits) == 5
+    top_chunks = store.get_chunks_by_indices([r for r, _ in bm25_hits])
+    assert all(c.company == "安克创新" and c.report_type == ReportType.ANNUAL for c in top_chunks.values())
+

@@ -51,7 +51,7 @@ flowchart LR
 | **元数据与文本存储** | `SQLite`（Python 内置） | 零部署、支持按公司、模式标签、报告类型（`annual` / `semi_annual`）、章节精准 SQL 过滤与随机读取 chunk 原文。 |
 | **向量索引** | `NumPy`（L2 归一化矩阵 + 矩阵点积） | 20 份报告约 25,000~35,000 个 chunk；1024 维 float32 矩阵约 100~140MB 内存，全量精确余弦检索耗时 <20ms，彻底避开 Windows 下重型向量库编译与兼容坑。 |
 | **关键词索引** | `jieba` + `rank_bm25`（BM25Okapi） | 中文分词辅以财报/跨境电商自定义词典（如“归母净利润”“亚马逊”“海外仓”“半年报”“毛利率”），对财务科目、数字、公司名命中极稳。 |
-| **模型调用（默认阿里云百炼）** | `openai` Python SDK（指向百炼兼容端点 `dashscope.aliyuncs.com/compatible-mode/v1`） | 默认采用阿里云百炼 `text-embedding-v4`（1024 维）+ `qwen3.8-flash`；同时保持 OpenAI 兼容协议解耦配置，可随时切换 `qwen-max` 或其他兼容服务商。 |
+| **模型调用（默认阿里云百炼）** | `openai` Python SDK + DashScope 原生异步接口 | 离线批量建库采用阿里云百炼 `text-embedding-async-v2`（1536 维，配合临时 OSS 上传与本地断点缓存），在线查询配对同向量空间同步接口 `text-embedding-v2`，问答生成默认 `qwen3.8-flash`。 |
 | **Web 服务与前端** | `FastAPI` + `Uvicorn` + 原生分栏单页（HTML/CSS/JS + Marked.js） | 无重型前端构建负担，样式、标签快选、报告类型筛选与 `[1]` 角标联动高亮交互完全可控，单条命令启动，API 易于自动化测试。 |
 | **测试框架** | `pytest` + `FastAPI TestClient` | 覆盖配置/模式标签、解析器、表格还原、切块、BM25/向量/RRF 融合、公司/报告类型路由、API 契约与端到端 Mock 问答测试。 |
 
@@ -218,9 +218,9 @@ LLM_MODEL=qwen3.8-flash
 
 EMBEDDING_BASE_URL=https://dashscope.aliyuncs.com/compatible-mode/v1
 EMBEDDING_API_KEY=sk-your-dashscope-api-key
-EMBEDDING_MODEL=text-embedding-v4
-EMBEDDING_DIMENSIONS=1024
-# 注意：阿里云百炼 text-embedding-v4 兼容接口单次请求上限为 10 条
+EMBEDDING_MODEL=text-embedding-async-v2
+QUERY_EMBEDDING_MODEL=text-embedding-v2
+EMBEDDING_DIMENSIONS=1536
 EMBEDDING_BATCH_SIZE=10
 
 # 可选：Rerank 精排配置（留空则使用 Vector + BM25 + RRF）

@@ -518,24 +518,36 @@ class DashScopeAsyncEmbedder:
                     del pending[batch_idx]
                 elif status in ("FAILED", "CANCELED", "UNKNOWN"):
                     raise RuntimeError(f"DashScope async task {tid} ended with {status}: {body}")
-                elif (
-                    batch_idx not in resubmitted
-                    and (time.monotonic() - started_at[batch_idx]) > self.per_task_timeout_s
-                ):
-                    resubmitted.add(batch_idx)
+                elif (time.monotonic() - started_at[batch_idx]) > self.per_task_timeout_s:
                     start, batch = batches[batch_idx]
-                    oss_url = oss_urls.get(batch_idx) or self._upload_lines_to_temp_oss(
-                        batch, f"finqa_resubmit_{int(time.time())}_{batch_idx}.txt"
-                    )
-                    new_tid = self._submit_async_task(oss_url, text_type="document")
-                    pending[batch_idx] = new_tid
-                    started_at[batch_idx] = time.monotonic()
-                    last_status.pop(batch_idx, None)
-                    if on_progress:
-                        on_progress(
-                            f"Batch {batch_idx + 1} stalled >{int(self.per_task_timeout_s)}s; "
-                            f"resubmitted as task_id={new_tid}"
+                    if batch_idx not in resubmitted:
+                        resubmitted.add(batch_idx)
+                        oss_url = oss_urls.get(batch_idx) or self._upload_lines_to_temp_oss(
+                            batch, f"finqa_resubmit_{int(time.time())}_{batch_idx}.txt"
                         )
+                        new_tid = self._submit_async_task(oss_url, text_type="document")
+                        pending[batch_idx] = new_tid
+                        started_at[batch_idx] = time.monotonic()
+                        last_status.pop(batch_idx, None)
+                        if on_progress:
+                            on_progress(
+                                f"Batch {batch_idx + 1} stalled >{int(self.per_task_timeout_s)}s; "
+                                f"resubmitted as task_id={new_tid}"
+                            )
+                    else:
+                        if on_progress:
+                            on_progress(
+                                f"Batch {batch_idx + 1} stalled twice; falling back to same-space "
+                                f"sync {self._query_model} for {len(batch)} items..."
+                            )
+                        fb_vecs, fb_tokens = self._embed_sync_texts(
+                            batch, text_type="document", on_progress=on_progress
+                        )
+                        if on_batch_done is not None:
+                            on_batch_done(start, fb_vecs)
+                        batch_results[batch_idx] = fb_vecs
+                        total_tokens += fb_tokens
+                        del pending[batch_idx]
 
             if not pending:
                 break
