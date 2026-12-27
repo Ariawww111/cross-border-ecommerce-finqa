@@ -320,3 +320,27 @@ def test_llm_judge_parsing_retry_attribution_and_compare(tmp_path: Path) -> None
     assert "Q02" in md and "FAIL_RETRIEVAL" in md and "PASS" in md
 
 
+def test_deliverable_v2_eval_summary_and_details_docs() -> None:
+    repo_root = Path(__file__).resolve().parent.parent
+    v2_summary = repo_root / "docs" / "EVAL_V2_SUMMARY.md"
+    v2_details = repo_root / "docs" / "EVAL_V2_DETAILS.md"
+
+    assert v2_summary.is_file(), "Missing V2 summary docs/EVAL_V2_SUMMARY.md"
+    assert v2_details.is_file(), "Missing V2 details docs/EVAL_V2_DETAILS.md"
+
+    sum_text = v2_summary.read_text(encoding="utf-8")
+    det_text = v2_details.read_text(encoding="utf-8")
+
+    for required in ("检索消融", "模型选型", "Rerank", "dev", "test"):
+        assert required.lower() in sum_text.lower(), f"EVAL_V2_SUMMARY missing keyword: {required}"
+
+    for grp in ("A 组", "B 组", "C 组", "D 组", "E 组", "F 组", "G 组"):
+        assert grp in sum_text, f"EVAL_V2_SUMMARY missing group: {grp}"
+
+    questions = load_questions()
+    assert len(questions) == 40
+    for q in questions:
+        assert q.id in det_text, f"EVAL_V2_DETAILS missing question ID: {q.id}"
+
+
+

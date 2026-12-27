@@ -257,3 +257,19 @@ RERANK_MODEL=
 | **M4** | SQLite + NumPy 向量 + jieba BM25 + RRF + 三维路由（公司/标签/报告期）+ QA 引擎 | 融合检索、公司/模式标签/报告类型路由、百炼 batch<=10 封装、引用解析与 Mock 集成测试 | `feat: implement hybrid index, router and QA engine` |
 | **M5** | FastAPI 服务 + 分栏问答单页前端（标签快选 + 报告类型筛选 + 角标联动）+ 建库联调 | FastAPI 接口契约测试（`TestClient`）+ 浏览器端到端验证与交付截图 | `feat: add FastAPI backend and split-pane QA web UI` |
 | **M6** | 录入 10 道评测题（含你指定的业务题）、跑批核验与按模式标签分层的一页纸结论 | 评测 runner 单测 + 10 题完整跑批归因 + 交付 `EVAL_SUMMARY.md` 与截图 | `feat: add 10-question eval suite and final conclusion report` |
+
+---
+
+## 7. V2 迭代架构与自动化评测框架
+
+针对 V1 10 题基线暴露的三大根因（术语错配、财务附注词频虹吸、跨公司主表数值排名漏召回），V2 在保持本地零额外部署与低成本的前提下完成以下升级：
+
+1. **可切换消融预设（`src/finqa/rag/pipeline_config.py`）**：通过 `PipelineConfig` 将 `retrieval_mode`（`hybrid`/`vector`/`bm25`）、`report_regex_v2`、`query_rewrite`、`section_prior`、`metrics_tool` 全部参数化，内置 `vector_only` / `bm25_only` / `v1` / `v2_rewrite` / `v2_section` / `v2_full` 六套预设，支持严格控制变量消融。
+2. **报告期正则 v2 与 BM25 侧财务同义词扩展（`router.py` & `query_rewrite.py`）**：去除空白后兼容 `2025 年` 写法并排除半年度/季度后缀；规则同义词词典严格基于 `dev` 集（Q01–Q10）与标准 A 股章节命名构建，仅作用于 BM25 召回（向量仍使用原问句），零延迟、零测试集泄漏。
+3. **章节先验加权（`retriever.py`）**：对管理层经营/风险类问句（排除会计附注类词）在 RRF 融合后、截断前执行轻量先验加权（`管理层讨论与分析`/`主要财务指标` × 1.3，`财务报告` × 0.7）。
+4. **结构化财务主表与 SQL 工具路由（`src/finqa/index/metrics.py`）**：自动解析 20 份报告第 2 节《主要会计数据和财务指标》（支持跨行折行表头与追溯调整列）写入 SQLite `financial_metrics`（139 条记录，覆盖 20/20 份营收与归母净利润）。当问句触发跨公司数值排名/对比意图时，程序确定性计算排序表注入 Prompt，并将对应真实主表块置顶以防上下文截断、不挤占 RAG 配额。
+5. **40 题分层评测与解耦指标框架（`src/finqa/eval/metrics.py` & `judge.py`）**：
+   - 题库扩充至 40 题（Dev 10 + Test 30，覆盖 A–G 7 组 × 4 模式），非拒答题均由 SQL 直接标注标准证据页码；
+   - 通过 `QAEngine.retrieve_only` 支持零 LLM 费用的检索消融；通过 `evidence_recall`、`conditional_acc_given_evidence_hit`（命中证据条件 PASS 率）与两轮复跑一致率严格解耦“召回提升”与“生成稳定”；
+   - 采用独立高阶模型 `qwen-max`（temperature=0）作为裁判，经人工真值校准后 PASS/非PASS 一致率达 100%（8/10 严格 verdict 一致）。
+   - 详见 [docs/EVAL_V2_SUMMARY.md](EVAL_V2_SUMMARY.md) 与 [docs/EVAL_V2_DETAILS.md](EVAL_V2_DETAILS.md)。

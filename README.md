@@ -6,12 +6,14 @@
 - **20 份官方财报语料**：通过巨潮资讯（`cninfo.com.cn`）自动抓取每家最新 2025 年报 + 2026 半年报全文（支持本地目录导入与 SHA256/PyMuPDF 完整性校验）。
 - **4 类业务模式标签分层**：内置 `自有品牌`、`平台型卖家`、`服务型/复合型`、`B2B 平台` 标签，支持前端一键快选、自然语言按标签提问及评测结论分层。
 - **表格按行列还原与元数据切块**：基于 `PyMuPDF + pdfplumber` 提取正文并按行列还原 Markdown 表格（支持双行合并表头、左侧纵向合并单元格、跨页续表拼接与金额单位注入），保留 `公司 / 模式标签 / 报告类型 / 年份 / 章节 / 起止页码 / 块类型`。
-- **混合索引与三维路由**：本地 SQLite + NumPy 向量索引（1536 维，离线 `text-embedding-async-v2` 异步建库 + 本地断点缓存，在线配对同空间 `text-embedding-v2`）+ `jieba` 金融词典 BM25 + RRF 融合；自动识别公司、模式标签与报告期（防年报/半年报口径串台），跨公司全景题按公司均衡配额召回。
+- **混合索引与 V2 双路架构**：本地 SQLite + NumPy 向量索引（1536 维，离线 `text-embedding-async-v2` + 本地断点缓存，在线配对 `text-embedding-v2`）+ `jieba` 金融词典 BM25 + RRF 融合；V2 升级财务同义词 Query Rewrite（BM25 侧）、管理层/附注章节先验加权、报告期正则 v2 及 **SQLite 结构化财务主表工具路由（`financial_metrics`）**，支持 6 种可切换消融预设（`vector_only` / `bm25_only` / `v1` / `v2_rewrite` / `v2_section` / `v2_full`）。
+- **40 题分层评测与对照实验体系**：Dev 10 题 + Test 留出集 30 题（7 类题型 A–G × 4 类业务模式），SQL 标准证据锚点解耦召回指标与生成指标，独立 `qwen-max` 裁判校准（PASS/非PASS 一致率 100%），完成检索消融与模型选型对比（V1→V2 严格 PASS 率 **52.5% → 80.0%~82.5%**，E 组跨公司数值排序 **0% → 100%**）。
 - **精致分栏问答 Web 页面**：FastAPI + 零构建分栏单页，支持默认关闭的 `enable_thinking`（深度思考）页面开关、HTML 表格渲染与点击正文 `[1]` 角标联动高亮右侧出处卡片。
 
 ## 交付物与设计文档导航
-- **一页纸评测结论**：[docs/EVAL_SUMMARY.md](docs/EVAL_SUMMARY.md)
-- **10 题逐题核验与归因明细**：[docs/EVAL_DETAILS.md](docs/EVAL_DETAILS.md)
+- **V2 40 题评测与对照实验结论（推荐）**：[docs/EVAL_V2_SUMMARY.md](docs/EVAL_V2_SUMMARY.md)
+- **V2 40 题逐题核验与归因明细**：[docs/EVAL_V2_DETAILS.md](docs/EVAL_V2_DETAILS.md)
+- **V1 10 题基线存档**：[docs/EVAL_SUMMARY.md](docs/EVAL_SUMMARY.md) ｜ [docs/EVAL_DETAILS.md](docs/EVAL_DETAILS.md)
 - **问答页面交付截图**：[单公司 2025 年报问答](docs/screenshots/qa_single_company.png) ｜ [跨公司自有品牌 2026 半年报对比](docs/screenshots/qa_cross_company.png)
 - **产品设计文档（PRD）**：[docs/PRD.md](docs/PRD.md)
 - **技术方案文档**：[docs/TECH_DESIGN.md](docs/TECH_DESIGN.md)
