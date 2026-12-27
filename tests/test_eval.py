@@ -142,3 +142,181 @@ def test_deliverable_eval_summary_and_details_docs() -> None:
     for keyword in ("哪类题答得好", "哪类题翻车", "PASS", "FAIL_RETRIEVAL"):
         assert keyword in summary_text, f"EVAL_SUMMARY missing section/tag: {keyword}"
 
+
+def test_evidence_hit_recall_and_retrieval_only_eval() -> None:
+    from finqa.eval.metrics import compute_retrieval_metrics, evidence_hit, run_retrieval_eval
+    from finqa.eval.runner import EvalQuestion, GoldEvidence
+    from finqa.models import DocumentChunk, RetrievedChunk
+    from finqa.rag.router import RoutingPlan
+
+    gold = GoldEvidence(company="致欧科技", report_type="annual", pages=[24, 25])
+    cit_hit = CitationItem(
+        index=1,
+        chunk_id="c1",
+        company="致欧科技",
+        stock_code="301376",
+        business_model=BusinessModel.OWN_BRAND,
+        report_type=ReportType.ANNUAL,
+        report_year=2025,
+        report_period="2025年报",
+        section="第三节",
+        page_start=25,
+        page_end=26,
+        chunk_type=ChunkType.TABLE,
+        content="table",
+        cited=True,
+        scores=RetrievalScores(),
+    )
+    cit_miss = cit_hit.model_copy(update={"page_start": 10, "page_end": 10})
+    assert evidence_hit(cit_hit, gold) is True
+    assert evidence_hit(cit_miss, gold) is False
+
+    q = EvalQuestion(
+        id="T1",
+        group="A",
+        split="dev",
+        category="表格直查",
+        expected_report_type="annual",
+        target_companies=["致欧科技"],
+        question="致欧科技2025分地区",
+        gold_evidence=[gold],
+    )
+    m = compute_retrieval_metrics(q, [cit_hit, cit_miss])
+    assert m.evidence_recall == 1.0
+    assert m.hit_any is True
+    assert m.period_purity == 1.0
+    assert m.target_company_coverage_ratio == 1.0
+
+    class _RetrievalOnlyEngine:
+        def __init__(self) -> None:
+            self.llm_called = False
+
+        def retrieve_only(self, request: QARequest):
+            plan = RoutingPlan(
+                mode=RetrievalMode.SINGLE_COMPANY,
+                target_companies=["致欧科技"],
+                detected_companies=["致欧科技"],
+                detected_models=[BusinessModel.OWN_BRAND],
+                resolved_report_type="annual",
+                top_k=8,
+                per_company_k=8,
+            )
+            chunk = DocumentChunk(
+                chunk_id="c1",
+                company="致欧科技",
+                stock_code="301376",
+                business_model=BusinessModel.OWN_BRAND,
+                report_type=ReportType.ANNUAL,
+                report_year=2025,
+                report_title="致欧科技2025年报",
+                section="第三节",
+                page_start=25,
+                page_end=25,
+                chunk_type=ChunkType.TABLE,
+                content="欧洲 56.81亿",
+            )
+            return plan, [RetrievedChunk(chunk=chunk, scores=RetrievalScores())], {"preset": "v2_full"}
+
+    eng = _RetrievalOnlyEngine()
+    recs = run_retrieval_eval(eng, [q])
+    assert len(recs) == 1
+    assert eng.llm_called is False
+    assert recs[0].metrics.evidence_recall == 1.0
+
+
+def test_llm_judge_parsing_retry_attribution_and_compare(tmp_path: Path) -> None:
+    import sys
+    from finqa.eval.judge import LLMJudge, parse_judge_json
+    from finqa.eval.metrics import RetrievalMetrics, attribute_record, summarize_judged_records
+    from finqa.eval.runner import EvalQuestion, GoldEvidence
+
+    # Code-fenced JSON parses cleanly
+    fenced = '```json\n{"verdict":"PASS","hallucination":false,"period_mixup":false,"refusal_correct":null,"reason":"准确"}\n```'
+    parsed = parse_judge_json(fenced)
+    assert parsed.verdict == "PASS"
+
+    # Malformed first response triggers retry and succeeds on second attempt
+    class _RetryLLM:
+        def __init__(self) -> None:
+            self.calls = 0
+
+        def generate(self, messages, *, enable_thinking: bool = False):
+            self.calls += 1
+            if self.calls == 1:
+                return "not valid json at all", TokenUsage(prompt_tokens=100, completion_tokens=10, total_tokens=110)
+            return (
+                '{"verdict":"PARTIAL","hallucination":false,"period_mixup":false,"refusal_correct":null,"reason":"遗漏一项"}',
+                TokenUsage(prompt_tokens=120, completion_tokens=20, total_tokens=140),
+            )
+
+    q_norm = EvalQuestion(
+        id="Q03",
+        group="C",
+        split="dev",
+        category="风险归纳",
+        target_models=["平台型卖家"],
+        target_companies=["跨境通"],
+        question="跨境通年报风险",
+        gold_evidence=[GoldEvidence(company="跨境通", report_type="annual", pages=[24])],
+    )
+    retry_llm = _RetryLLM()
+    judge = LLMJudge(retry_llm)
+    v = judge.evaluate(q_norm, "部分风险回答")
+    assert retry_llm.calls == 2
+    assert v.verdict == "PARTIAL"
+    assert v.usage.total_tokens == 250
+
+    # Attribution branches
+    q_ref = EvalQuestion(id="Q07", group="G", split="dev", category="拒答", expect_refusal=True, question="2027预测")
+    assert attribute_record(q_ref, {"verdict": "PASS", "refusal_correct": True, "hallucination": False}, RetrievalMetrics()) == "PASS"
+    assert attribute_record(q_ref, {"verdict": "FAIL", "refusal_correct": False, "hallucination": True}, RetrievalMetrics()) == "FAIL_HALLUCINATION"
+    assert attribute_record(q_norm, {"verdict": "FAIL", "hallucination": False, "period_mixup": False}, RetrievalMetrics(evidence_recall=0.0, hit_any=False)) == "FAIL_RETRIEVAL"
+    assert attribute_record(q_norm, {"verdict": "FAIL", "hallucination": False, "period_mixup": True}, RetrievalMetrics(evidence_recall=1.0, hit_any=True)) == "FAIL_PERIOD_MIXUP"
+    assert attribute_record(q_norm, {"verdict": "FAIL", "hallucination": False, "period_mixup": False}, RetrievalMetrics(evidence_recall=1.0, hit_any=True)) == "FAIL_GENERATION"
+    assert attribute_record(q_norm, {"verdict": "PARTIAL", "hallucination": False, "period_mixup": False}, RetrievalMetrics(evidence_recall=1.0, hit_any=True)) == "PARTIAL"
+
+    # Summarize math
+    items = [
+        {
+            "question": q_norm.model_dump(mode="json"),
+            "response": {"latency_ms": 1000, "usage": {"prompt_tokens": 1000, "completion_tokens": 200, "total_tokens": 1200}},
+            "retrieval_metrics": {"evidence_recall": 1.0, "hit_any": True},
+            "judge": {"verdict": "PASS", "hallucination": False, "period_mixup": False, "reason": "ok"},
+            "attribution": "PASS",
+        },
+        {
+            "question": q_norm.model_copy(update={"id": "Q02", "group": "B", "split": "test"}).model_dump(mode="json"),
+            "response": {"latency_ms": 2000, "usage": {"prompt_tokens": 1000, "completion_tokens": 200, "total_tokens": 1200}},
+            "retrieval_metrics": {"evidence_recall": 0.0, "hit_any": False},
+            "judge": {"verdict": "FAIL", "hallucination": False, "period_mixup": False, "reason": "miss"},
+            "attribution": "FAIL_RETRIEVAL",
+        },
+    ]
+    summary = summarize_judged_records(items, model_name="qwen3.8-flash")
+    assert summary["overall"]["pass_rate"] == 0.5
+    assert summary["conditional_acc_given_evidence_hit"]["pass_rate"] == 1.0
+    assert summary["conditional_acc_given_evidence_hit"]["missed_evidence_rate"] == 0.5
+
+    # Compare runs rendering
+    scripts_dir = Path(__file__).resolve().parent.parent / "scripts"
+    sys.path.insert(0, str(scripts_dir))
+    import compare_runs  # type: ignore[import-not-found]
+
+    for run_name, attr_val in (("run_v1", "FAIL_RETRIEVAL"), ("run_v2", "PASS")):
+        rdir = tmp_path / run_name
+        rdir.mkdir()
+        items_copy = [dict(items[0]), {**items[1], "attribution": attr_val}]
+        (rdir / "summary.json").write_text(
+            json.dumps(summarize_judged_records(items_copy, model_name="qwen3.8-flash"), ensure_ascii=False),
+            encoding="utf-8",
+        )
+        (rdir / "eval_judged.json").write_text(
+            json.dumps({"records": items_copy}, ensure_ascii=False),
+            encoding="utf-8",
+        )
+
+    md = compare_runs.render_comparison_markdown([tmp_path / "run_v1", tmp_path / "run_v2"])
+    assert "run_v1" in md and "run_v2" in md
+    assert "Q02" in md and "FAIL_RETRIEVAL" in md and "PASS" in md
+
+
