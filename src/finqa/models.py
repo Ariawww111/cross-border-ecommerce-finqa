@@ -151,6 +151,7 @@ class RetrievalScores(BaseModel):
     vec_score: float = 0.0
     bm25_score: float = 0.0
     rrf_score: float = 0.0
+    prior_weight: float = 1.0
     rerank_score: float | None = None
 
 
@@ -250,3 +251,4 @@ class QAResponse(BaseModel):
     enable_thinking: bool = False
     usage: TokenUsage | None = None
     latency_ms: int = Field(ge=0)
+    trace: dict = Field(default_factory=dict)

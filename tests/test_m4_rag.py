@@ -473,3 +473,135 @@ def test_real_hybrid_index_if_present_is_complete_and_searchable() -> None:
     top_chunks = store.get_chunks_by_indices([r for r, _ in bm25_hits])
     assert all(c.company == "安克创新" and c.report_type == ReportType.ANNUAL for c in top_chunks.values())
 
+
+def test_v2_report_type_regex_and_v1_compat() -> None:
+    from finqa.rag.router import detect_report_type_in_text
+
+    # v2 handles whitespace between year and "年" and guards against semi/quarterly
+    assert detect_report_type_in_text("10 家公司 2025 年营收增速谁最快", v2=True) == "annual"
+    assert detect_report_type_in_text("对比乐歌股份 2025 年报与 2026 半年报", v2=True) == "all"
+    assert detect_report_type_in_text("2026 年上半年营收", v2=True) == "semi_annual"
+    assert detect_report_type_in_text("安克创新 2027 年预计营收多少？", v2=True) == "all"
+    assert detect_report_type_in_text("致欧科技 2026 年第三季度营收", v2=True) == "all"
+
+    # v1 preserves legacy behavior (does not match "2025 年" with space)
+    assert detect_report_type_in_text("10 家公司 2025 年营收增速谁最快", v2=False) == "all"
+    assert detect_report_type_in_text("跨境通年报里提到的主要风险有哪些？", v2=False) == "annual"
+
+
+def test_query_rewrite_expands_financial_synonyms() -> None:
+    from finqa.rag.query_rewrite import expand_query
+
+    expanded, added = expand_query("华凯易佰的收入主要来自哪些平台？")
+    assert "分渠道" in added
+    assert "Amazon" in added
+    assert "Amazon" in expanded
+
+    expanded2, added2 = expand_query("10 家公司 2025 年营收增速谁最快？")
+    assert "主要会计数据和财务指标" in added2
+    assert "本年比上年增减" in added2
+
+    # Unmatched query stays unchanged
+    raw, empty = expand_query("你好世界")
+    assert raw == "你好世界"
+    assert empty == []
+
+
+def test_v2_section_prior_and_retrieval_modes(tmp_path: Path) -> None:
+    from finqa.rag.pipeline_config import get_preset
+
+    chunks = [
+        DocumentChunk(
+            chunk_id="kjt_note_risk",
+            company="跨境通",
+            stock_code="002640",
+            business_model=BusinessModel.PLATFORM_SELLER,
+            report_type=ReportType.ANNUAL,
+            report_year=2025,
+            report_title="跨境通2025年年度报告",
+            section="第八节财务报告",
+            subsection="十二、与金融工具相关的风险",
+            page_start=150,
+            page_end=150,
+            chunk_type=ChunkType.TEXT,
+            content="信用风险 流动性风险 市场风险 汇率风险 金融工具风险 风险 风险 风险",
+        ),
+        DocumentChunk(
+            chunk_id="kjt_mgmt_risk",
+            company="跨境通",
+            stock_code="002640",
+            business_model=BusinessModel.PLATFORM_SELLER,
+            report_type=ReportType.ANNUAL,
+            report_year=2025,
+            report_title="跨境通2025年年度报告",
+            section="第三节管理层讨论与分析",
+            subsection="十一、公司未来发展的展望",
+            page_start=24,
+            page_end=24,
+            chunk_type=ChunkType.TEXT,
+            content="公司面临的风险和应对措施：宏观合规风险、人才流失风险、行业竞争加剧风险。",
+        ),
+        DocumentChunk(
+            chunk_id="other_unrelated",
+            company="安克创新",
+            stock_code="300866",
+            business_model=BusinessModel.OWN_BRAND,
+            report_type=ReportType.ANNUAL,
+            report_year=2025,
+            report_title="安克创新2025年年度报告",
+            section="第三节管理层讨论与分析",
+            subsection="一、主要业务",
+            page_start=10,
+            page_end=10,
+            chunk_type=ChunkType.TEXT,
+            content="消费电子充电储能智能影音产品研发与全球销售。",
+        ),
+    ]
+    embedder = _DeterministicEmbedder()
+    query_call_count = 0
+    orig_embed_query = embedder.embed_query
+
+    def _counting_embed_query(text: str):
+        nonlocal query_call_count
+        query_call_count += 1
+        return orig_embed_query(text)
+
+    embedder.embed_query = _counting_embed_query  # type: ignore[method-assign]
+    index_dir = tmp_path / "idx_prior"
+    build_hybrid_index(chunks, index_dir, embedder)
+    store = IndexStore(index_dir)
+    store.load()
+    bm25 = BM25Index.load(index_dir / "bm25.pkl")
+    retriever = HybridRetriever(store=store, bm25=bm25, embedder=embedder)
+
+    req = QARequest(question="跨境通年报里提到的主要风险有哪些？", top_k=2)
+    plan = route_query(req, regex_v2=True)
+
+    # With section_prior enabled, management section (1.3x) outranks financial report notes (0.7x)
+    hits_sec, _ = retriever.retrieve(req.question, plan, config=get_preset("v2_section"))
+    assert len(hits_sec) == 2
+    assert hits_sec[0].chunk.chunk_id == "kjt_mgmt_risk"
+    assert hits_sec[0].scores.prior_weight == 1.3
+    assert hits_sec[1].scores.prior_weight == 0.7
+    assert retriever.last_trace["section_prior_applied"] is True
+
+    # bm25_only skips embed_query completely
+    calls_before = query_call_count
+    hits_bm25, tok_bm25 = retriever.retrieve(req.question, plan, config=get_preset("bm25_only"))
+    assert len(hits_bm25) == 2
+    assert tok_bm25 == 0
+    assert query_call_count == calls_before
+    assert all(h.scores.vec_score == 0.0 for h in hits_bm25)
+
+    # vector_only skips BM25
+    hits_vec, _ = retriever.retrieve(req.question, plan, config=get_preset("vector_only"))
+    assert len(hits_vec) == 2
+    assert all(h.scores.bm25_score == 0.0 for h in hits_vec)
+
+    # v1 preset disables rewrite and section_prior
+    hits_v1, _ = retriever.retrieve(req.question, plan, config=get_preset("v1"))
+    assert all(h.scores.prior_weight == 1.0 for h in hits_v1)
+    assert retriever.last_trace["rewrite_added"] == []
+    assert retriever.last_trace["section_prior_applied"] is False
+
+

@@ -12,6 +12,7 @@ from finqa.index.bm25_index import BM25Index
 from finqa.index.embedder import create_embedder
 from finqa.index.store import IndexStore
 from finqa.models import CitationItem, QARequest, QAResponse, TokenUsage
+from finqa.rag.pipeline_config import PipelineConfig, get_preset
 from finqa.rag.prompts import build_qa_messages, extract_cited_indices
 from finqa.rag.retriever import HybridRetriever, create_reranker
 from finqa.rag.router import route_query
@@ -78,18 +79,31 @@ class OpenAICompatibleLLMClient:
 class QAEngine:
     """Coordinates query routing, hybrid retrieval, LLM generation, and citation verification."""
 
-    def __init__(self, retriever: HybridRetriever, llm: LLMClient) -> None:
+    def __init__(
+        self,
+        retriever: HybridRetriever,
+        llm: LLMClient,
+        *,
+        config: PipelineConfig | None = None,
+        metrics_store=None,
+    ) -> None:
         self.retriever = retriever
         self.llm = llm
+        self.config = config or get_preset("v2_full")
+        self.metrics_store = metrics_store
 
     def answer(self, request: QARequest) -> QAResponse:
         t0 = time.perf_counter()
-        plan = route_query(request)
+        plan = route_query(request, regex_v2=self.config.report_regex_v2)
         retrieved, _embed_tokens = self.retriever.retrieve(
             request.question,
             plan,
             use_rerank=request.use_rerank,
+            config=self.config,
         )
+        trace = dict(getattr(self.retriever, "last_trace", {}))
+        trace.setdefault("preset", self.config.name)
+        trace.setdefault("metrics_tool_used", False)
 
         if not retrieved:
             latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -103,6 +117,7 @@ class QAEngine:
                 enable_thinking=request.enable_thinking,
                 usage=TokenUsage(),
                 latency_ms=latency_ms,
+                trace=trace,
             )
 
         messages = build_qa_messages(request.question, retrieved, mode=plan.mode)
@@ -135,10 +150,16 @@ class QAEngine:
             enable_thinking=request.enable_thinking,
             usage=usage,
             latency_ms=latency_ms,
+            trace=trace,
         )
 
 
-def create_qa_engine_from_settings(settings: AppSettings) -> QAEngine:
+def create_qa_engine_from_settings(
+    settings: AppSettings,
+    *,
+    preset: str = "v2_full",
+    llm_model: str | None = None,
+) -> QAEngine:
     """Load persisted hybrid index from settings and wire DashScope embedder + LLM."""
     if not settings.llm_configured:
         raise RuntimeError("LLM API key is not configured in environment / .env")
@@ -152,9 +173,9 @@ def create_qa_engine_from_settings(settings: AppSettings) -> QAEngine:
     llm = OpenAICompatibleLLMClient(
         base_url=settings.llm_base_url,
         api_key=settings.llm_api_key,
-        model=settings.llm_model,
+        model=llm_model or settings.llm_model,
         temperature=settings.llm_temperature,
         max_tokens=settings.llm_max_tokens,
         default_enable_thinking=settings.llm_enable_thinking,
     )
-    return QAEngine(retriever=retriever, llm=llm)
+    return QAEngine(retriever=retriever, llm=llm, config=get_preset(preset))

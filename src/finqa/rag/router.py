@@ -67,6 +67,15 @@ _ANNUAL_PATTERNS: tuple[str, ...] = (
 _SEMI_ANNUAL_RE = re.compile("|".join(_SEMI_ANNUAL_PATTERNS), re.IGNORECASE)
 _ANNUAL_RE = re.compile("|".join(_ANNUAL_PATTERNS), re.IGNORECASE)
 
+_SEMI_ANNUAL_V2_RE = re.compile(
+    "|".join((*_SEMI_ANNUAL_PATTERNS, r"2026年上半")),
+    re.IGNORECASE,
+)
+_ANNUAL_V2_RE = re.compile(
+    "|".join((*_ANNUAL_PATTERNS, r"2025年(?!上半|半年|中报|第?[一二三四1-4]季)")),
+    re.IGNORECASE,
+)
+
 
 @dataclass(frozen=True)
 class RoutingPlan:
@@ -123,10 +132,19 @@ def detect_business_models_in_text(question: str) -> list[BusinessModel]:
     return matched
 
 
-def detect_report_type_in_text(question: str) -> Literal["all", "annual", "semi_annual"]:
+def detect_report_type_in_text(
+    question: str,
+    *,
+    v2: bool = True,
+) -> Literal["all", "annual", "semi_annual"]:
     """Detect whether a question asks specifically about annual, semi-annual, or both."""
-    has_semi = bool(_SEMI_ANNUAL_RE.search(question))
-    has_annual = bool(_ANNUAL_RE.search(question))
+    if v2:
+        compact = re.sub(r"\s+", "", question)
+        has_semi = bool(_SEMI_ANNUAL_V2_RE.search(compact))
+        has_annual = bool(_ANNUAL_V2_RE.search(compact))
+    else:
+        has_semi = bool(_SEMI_ANNUAL_RE.search(question))
+        has_annual = bool(_ANNUAL_RE.search(question))
     if has_semi and not has_annual:
         return "semi_annual"
     if has_annual and not has_semi:
@@ -138,7 +156,7 @@ def _has_panoramic_signal(question: str) -> bool:
     return any(kw in question for kw in _PANORAMIC_KEYWORDS)
 
 
-def route_query(request: QARequest) -> RoutingPlan:
+def route_query(request: QARequest, *, regex_v2: bool = True) -> RoutingPlan:
     """Resolve companies, business model tags, report_type, and retrieval quota."""
     detected_companies = detect_companies_in_text(request.question)
     detected_models = detect_business_models_in_text(request.question)
@@ -147,7 +165,7 @@ def route_query(request: QARequest) -> RoutingPlan:
     if request.report_type in ("annual", "semi_annual", "all"):
         resolved_report_type: Literal["all", "annual", "semi_annual"] = request.report_type
     else:
-        resolved_report_type = detect_report_type_in_text(request.question)
+        resolved_report_type = detect_report_type_in_text(request.question, v2=regex_v2)
 
     # Dimension A: Target companies (explicit UI filters take priority over auto-detection)
     explicit_companies: list[str] = []

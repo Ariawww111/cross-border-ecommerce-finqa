@@ -210,6 +210,16 @@ class IndexStore:
             rows = conn.execute(sql, unique_ids).fetchall()
         return {int(r[0]): _row_to_chunk(r) for r in rows}
 
+    def get_sections_by_indices(self, row_indices: Sequence[int]) -> dict[int, str]:
+        if not row_indices:
+            return {}
+        unique_ids = sorted({int(i) for i in row_indices})
+        placeholders = ",".join("?" for _ in unique_ids)
+        sql = f"SELECT row_idx, section FROM chunks WHERE row_idx IN ({placeholders})"
+        with closing(self._connect()) as conn:
+            rows = conn.execute(sql, unique_ids).fetchall()
+        return {int(r[0]): str(r[1]) for r in rows}
+
     def get_chunk_by_id(self, chunk_id: str) -> tuple[int, DocumentChunk] | None:
         with closing(self._connect()) as conn:
             row = conn.execute("SELECT * FROM chunks WHERE chunk_id = ?", (chunk_id,)).fetchone()

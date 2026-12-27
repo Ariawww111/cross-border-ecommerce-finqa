@@ -12,7 +12,51 @@ from finqa.index.bm25_index import BM25Index
 from finqa.index.embedder import EmbeddingClient
 from finqa.index.store import IndexStore
 from finqa.models import RetrievalMode, RetrievalScores, RetrievedChunk
+from finqa.rag.pipeline_config import PipelineConfig, get_preset
+from finqa.rag.query_rewrite import expand_query
 from finqa.rag.router import RoutingPlan
+
+_MGMT_INTENT_KEYWORDS: tuple[str, ...] = (
+    "风险",
+    "经营",
+    "战略",
+    "竞争",
+    "优势",
+    "渠道",
+    "平台",
+    "品牌",
+    "布局",
+    "举措",
+    "体系",
+    "业务",
+    "应对",
+)
+
+_NOTE_EXCLUDE_KEYWORDS: tuple[str, ...] = (
+    "应收",
+    "存货",
+    "减值",
+    "关联交易",
+    "会计政策",
+    "金融工具",
+    "附注",
+)
+
+
+def should_apply_section_prior(question: str) -> bool:
+    """Return True when the question targets management/qualitative disclosure rather than accounting notes."""
+    if any(kw in question for kw in _NOTE_EXCLUDE_KEYWORDS):
+        return False
+    return any(kw in question for kw in _MGMT_INTENT_KEYWORDS)
+
+
+def section_prior_weight(section: str) -> float:
+    """Compute lightweight section prior multiplier via substring matching."""
+    if "管理层讨论与分析" in section or "主要财务指标" in section:
+        return 1.3
+    if "财务报告" in section:
+        return 0.7
+    return 1.0
 
 
 class RerankClient(Protocol):
@@ -147,21 +191,54 @@ class HybridRetriever:
         self.reranker = reranker
         self.candidate_pool_size = candidate_pool_size
         self.rrf_k = rrf_k
+        self.last_trace: dict = {}
 
     def _search_bucket(
         self,
-        query: str,
-        query_vec: np.ndarray,
+        bm25_query: str,
+        query_vec: np.ndarray | None,
         candidate_indices: np.ndarray,
         *,
         limit: int,
+        retrieval_mode: str = "hybrid",
+        apply_section_prior: bool = False,
     ) -> list[tuple[int, RetrievalScores]]:
         if len(candidate_indices) == 0:
             return []
         pool = max(self.candidate_pool_size, limit * 3)
-        vec_hits = self.store.vector_search(query_vec, candidate_indices=candidate_indices, top_k=pool)
-        bm25_hits = self.bm25.search(query, candidate_indices=candidate_indices, top_k=pool)
+        vec_hits: list[tuple[int, float]] = []
+        bm25_hits: list[tuple[int, float]] = []
+
+        if retrieval_mode in ("hybrid", "vector") and query_vec is not None:
+            vec_hits = self.store.vector_search(query_vec, candidate_indices=candidate_indices, top_k=pool)
+        if retrieval_mode in ("hybrid", "bm25"):
+            bm25_hits = self.bm25.search(bm25_query, candidate_indices=candidate_indices, top_k=pool)
+
         fused = fuse_rrf(vec_hits, bm25_hits, rrf_k=self.rrf_k)
+
+        if apply_section_prior and fused:
+            row_ids = [row_idx for row_idx, _ in fused]
+            sec_map = self.store.get_sections_by_indices(row_ids)
+            weighted: list[tuple[int, RetrievalScores]] = []
+            for row_idx, scores in fused:
+                w = section_prior_weight(sec_map.get(row_idx, ""))
+                weighted.append(
+                    (
+                        row_idx,
+                        scores.model_copy(
+                            update={
+                                "prior_weight": w,
+                                "rrf_score": round(scores.rrf_score * w, 6),
+                            }
+                        ),
+                    )
+                )
+            weighted.sort(
+                key=lambda item: (item[1].rrf_score, item[1].vec_score, item[1].bm25_score),
+                reverse=True,
+            )
+            fused = weighted
+
         return fused[:limit]
 
     def retrieve(
@@ -170,9 +247,29 @@ class HybridRetriever:
         plan: RoutingPlan,
         *,
         use_rerank: bool = False,
+        config: PipelineConfig | None = None,
     ) -> tuple[list[RetrievedChunk], int]:
         """Return (retrieved chunks with scores, query embedding tokens)."""
-        query_vec, query_embed_tokens = self.embedder.embed_query(query)
+        cfg = config or get_preset("v1")
+        bm25_query = query
+        added_terms: list[str] = []
+        if cfg.query_rewrite:
+            bm25_query, added_terms = expand_query(query)
+
+        apply_prior = bool(cfg.section_prior and should_apply_section_prior(query))
+
+        query_vec: np.ndarray | None = None
+        query_embed_tokens = 0
+        if cfg.retrieval_mode in ("hybrid", "vector"):
+            query_vec, query_embed_tokens = self.embedder.embed_query(query)
+
+        self.last_trace = {
+            "preset": cfg.name,
+            "retrieval_mode": cfg.retrieval_mode,
+            "rewrite_added": added_terms,
+            "section_prior_applied": apply_prior,
+        }
+
         report_filter = None if plan.resolved_report_type == "all" else plan.resolved_report_type
 
         selected_pairs: list[tuple[int, RetrievalScores]] = []
@@ -183,7 +280,14 @@ class HybridRetriever:
                 report_type=report_filter,
             )
             fetch_k = plan.top_k * 2 if (use_rerank and self.reranker) else plan.top_k
-            selected_pairs = self._search_bucket(query, query_vec, cand, limit=fetch_k)
+            selected_pairs = self._search_bucket(
+                bm25_query,
+                query_vec,
+                cand,
+                limit=fetch_k,
+                retrieval_mode=cfg.retrieval_mode,
+                apply_section_prior=apply_prior,
+            )
         else:
             # Multi-company or panoramic: allocate balanced quota per target company.
             seen_rows: set[int] = set()
@@ -195,10 +299,12 @@ class HybridRetriever:
                 if len(cand) == 0:
                     continue
                 bucket_hits = self._search_bucket(
-                    query,
+                    bm25_query,
                     query_vec,
                     cand,
                     limit=plan.per_company_k,
+                    retrieval_mode=cfg.retrieval_mode,
+                    apply_section_prior=apply_prior,
                 )
                 for row_idx, scores in bucket_hits:
                     if row_idx not in seen_rows:
