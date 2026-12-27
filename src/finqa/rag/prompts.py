@@ -25,6 +25,7 @@ def build_qa_messages(
     *,
     mode: RetrievalMode,
     max_context_chars: int = 28000,
+    tool_block: str | None = None,
 ) -> list[dict[str, str]]:
     """Construct chat completion messages with numbered provenance headers."""
     context_blocks: list[str] = []
@@ -50,8 +51,9 @@ def build_qa_messages(
     }[mode]
 
     context_text = "\n\n---\n\n".join(context_blocks)
+    tool_section = f"\n\n{tool_block}" if tool_block else ""
     user_prompt = (
-        f"【检索模式提示】{mode_hint}\n\n"
+        f"【检索模式提示】{mode_hint}{tool_section}\n\n"
         f"【财报召回片段（共 {len(context_blocks)} 条）】\n"
         f"{context_text}\n\n"
         f"【用户问题】\n{question}\n\n"

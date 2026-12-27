@@ -174,6 +174,12 @@ def build_hybrid_index(
         "built_at": datetime.now(timezone.utc).isoformat(),
     }
     store.save(chunks, matrix, meta=meta)
+    try:
+        from finqa.index.metrics import build_metrics_table
+
+        build_metrics_table(store.db_path)
+    except Exception:
+        pass
 
     table_chunks = sum(1 for c in chunks if c.chunk_type == ChunkType.TABLE)
     return BuildReport(

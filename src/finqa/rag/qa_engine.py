@@ -10,12 +10,18 @@ from openai import OpenAI
 from finqa.config import AppSettings
 from finqa.index.bm25_index import BM25Index
 from finqa.index.embedder import create_embedder
+from finqa.index.metrics import (
+    MetricsStore,
+    format_metrics_tool_block,
+    needs_metrics_tool,
+    select_requested_metrics,
+)
 from finqa.index.store import IndexStore
-from finqa.models import CitationItem, QARequest, QAResponse, TokenUsage
+from finqa.models import CitationItem, QARequest, QAResponse, RetrievalScores, RetrievedChunk, TokenUsage
 from finqa.rag.pipeline_config import PipelineConfig, get_preset
 from finqa.rag.prompts import build_qa_messages, extract_cited_indices
 from finqa.rag.retriever import HybridRetriever, create_reranker
-from finqa.rag.router import route_query
+from finqa.rag.router import RoutingPlan, route_query
 
 
 class LLMClient(Protocol):
@@ -92,8 +98,11 @@ class QAEngine:
         self.config = config or get_preset("v2_full")
         self.metrics_store = metrics_store
 
-    def answer(self, request: QARequest) -> QAResponse:
-        t0 = time.perf_counter()
+    def _prepare_context(
+        self,
+        request: QARequest,
+    ) -> tuple[RoutingPlan, list[RetrievedChunk], str | None, dict]:
+        """Run routing, hybrid retrieval, and optional structured metrics tool pinning."""
         plan = route_query(request, regex_v2=self.config.report_regex_v2)
         retrieved, _embed_tokens = self.retriever.retrieve(
             request.question,
@@ -103,7 +112,75 @@ class QAEngine:
         )
         trace = dict(getattr(self.retriever, "last_trace", {}))
         trace.setdefault("preset", self.config.name)
-        trace.setdefault("metrics_tool_used", False)
+        trace["metrics_tool_used"] = False
+
+        tool_block: str | None = None
+        if (
+            self.config.metrics_tool
+            and self.metrics_store is not None
+            and self.metrics_store.exists()
+            and needs_metrics_tool(request.question, plan)
+        ):
+            metric_keys, primary_metric, sort_by_yoy = select_requested_metrics(request.question)
+            report_filter = None if plan.resolved_report_type == "all" else plan.resolved_report_type
+            metric_records = self.metrics_store.query(
+                companies=plan.target_companies,
+                report_type=report_filter,
+                metrics=metric_keys,
+            )
+            if metric_records:
+                # Pin main-table chunks to the front so they are never truncated and don't consume RAG quota
+                unique_row_ids: list[int] = []
+                seen_row_ids: set[int] = set()
+                for rec in metric_records:
+                    if rec.row_idx not in seen_row_ids:
+                        seen_row_ids.add(rec.row_idx)
+                        unique_row_ids.append(rec.row_idx)
+
+                pinned_map = self.retriever.store.get_chunks_by_indices(unique_row_ids)
+                pinned_chunks: list[RetrievedChunk] = []
+                pinned_chunk_ids: set[str] = set()
+                for row_idx in unique_row_ids:
+                    chunk = pinned_map.get(row_idx)
+                    if chunk is not None and chunk.chunk_id not in pinned_chunk_ids:
+                        pinned_chunk_ids.add(chunk.chunk_id)
+                        pinned_chunks.append(
+                            RetrievedChunk(
+                                chunk=chunk,
+                                scores=RetrievalScores(rrf_score=1.0, prior_weight=1.0),
+                            )
+                        )
+
+                deduped_rag = [
+                    item for item in retrieved if item.chunk.chunk_id not in pinned_chunk_ids
+                ]
+                retrieved = pinned_chunks + deduped_rag
+
+                chunk_id_to_index = {
+                    item.chunk.chunk_id: idx for idx, item in enumerate(retrieved, start=1)
+                }
+                tool_block = format_metrics_tool_block(
+                    metric_records,
+                    chunk_id_to_index,
+                    primary_metric=primary_metric,
+                    sort_by_yoy=sort_by_yoy,
+                )
+                trace["metrics_tool_used"] = True
+                trace["metrics_pinned_count"] = len(pinned_chunks)
+
+        return plan, retrieved, tool_block, trace
+
+    def retrieve_only(
+        self,
+        request: QARequest,
+    ) -> tuple[RoutingPlan, list[RetrievedChunk], dict]:
+        """Execute routing + retrieval (+ metrics pinning) without calling the LLM."""
+        plan, retrieved, _tool_block, trace = self._prepare_context(request)
+        return plan, retrieved, trace
+
+    def answer(self, request: QARequest) -> QAResponse:
+        t0 = time.perf_counter()
+        plan, retrieved, tool_block, trace = self._prepare_context(request)
 
         if not retrieved:
             latency_ms = int((time.perf_counter() - t0) * 1000)
@@ -120,7 +197,12 @@ class QAEngine:
                 trace=trace,
             )
 
-        messages = build_qa_messages(request.question, retrieved, mode=plan.mode)
+        messages = build_qa_messages(
+            request.question,
+            retrieved,
+            mode=plan.mode,
+            tool_block=tool_block,
+        )
         try:
             answer_text, usage = self.llm.generate(
                 messages,
@@ -170,6 +252,7 @@ def create_qa_engine_from_settings(
     embedder = create_embedder(settings)
     reranker = create_reranker(settings)
     retriever = HybridRetriever(store=store, bm25=bm25, embedder=embedder, reranker=reranker)
+    metrics_store = MetricsStore(store.db_path)
     llm = OpenAICompatibleLLMClient(
         base_url=settings.llm_base_url,
         api_key=settings.llm_api_key,
@@ -178,4 +261,9 @@ def create_qa_engine_from_settings(
         max_tokens=settings.llm_max_tokens,
         default_enable_thinking=settings.llm_enable_thinking,
     )
-    return QAEngine(retriever=retriever, llm=llm, config=get_preset(preset))
+    return QAEngine(
+        retriever=retriever,
+        llm=llm,
+        config=get_preset(preset),
+        metrics_store=metrics_store,
+    )
