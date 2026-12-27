@@ -5,7 +5,7 @@ from __future__ import annotations
 from datetime import datetime, timezone
 import json
 from pathlib import Path
-from typing import Callable, Sequence
+from typing import Callable, Literal, Sequence
 
 from pydantic import BaseModel, Field
 
@@ -15,18 +15,31 @@ from finqa.models import QARequest, QAResponse
 DEFAULT_QUESTIONS_PATH = Path(__file__).resolve().parent / "questions.json"
 
 
+class GoldEvidence(BaseModel):
+    """Gold-standard evidence anchor verified directly against chunks.db."""
+
+    company: str
+    report_type: Literal["annual", "semi_annual"]
+    pages: list[int] = Field(default_factory=list)
+    note: str = ""
+
+
 class EvalQuestion(BaseModel):
     """Single evaluation benchmark question with provenance expectations."""
 
     id: str
     source: str = "user"
+    group: str = ""
+    split: Literal["dev", "test"] = "dev"
     category: str
     is_panoramic: bool = False
+    expect_refusal: bool = False
     expected_report_type: str = "all"
     target_models: list[str] = Field(default_factory=list)
     target_companies: list[str] = Field(default_factory=list)
     question: str
     expected_key_points: list[str] = Field(default_factory=list)
+    gold_evidence: list[GoldEvidence] = Field(default_factory=list)
 
 
 class EvalRecord(BaseModel):

@@ -54,13 +54,30 @@ class _FakeQAEngine:
 
 def test_questions_bank_meets_assignment_requirements() -> None:
     questions = load_questions()
-    assert len(questions) == 10
-    assert len({q.id for q in questions}) == 10
+    assert len(questions) == 40
+    assert len({q.id for q in questions}) == 40
 
     panoramic = [q for q in questions if q.is_panoramic]
-    assert len(panoramic) >= 2, "Must include at least 2 cross-company panoramic questions"
+    assert len(panoramic) >= 5, "Must include at least 5 cross-company panoramic questions"
 
-    # Verify all 7 user-specified questions are included verbatim
+    # Verify dev/test split and all 7 groups (A-G)
+    dev_qs = [q for q in questions if q.split == "dev"]
+    test_qs = [q for q in questions if q.split == "test"]
+    assert len(dev_qs) == 10
+    assert len(test_qs) == 30
+    assert {q.group for q in questions} == {"A", "B", "C", "D", "E", "F", "G"}
+
+    # Verify refusal questions and gold evidence completeness
+    refusal_ids = {q.id for q in questions if q.expect_refusal}
+    assert refusal_ids == {"Q07", "C28", "C29", "C30"}
+    for q in questions:
+        if not q.expect_refusal:
+            assert len(q.gold_evidence) >= 1, f"{q.id} missing gold_evidence"
+
+    # Verify C14 exact wording and all 7 original user-specified questions are preserved verbatim
+    by_id = {q.id: q for q in questions}
+    assert by_id["C14"].question == "赛维时代年报中提到了什么体系？面临的主要经营风险有哪些？"
+
     q_texts = {q.question for q in questions}
     for expected in [
         "致欧科技 2025 年分地区收入结构是怎样的，欧洲占多少？",

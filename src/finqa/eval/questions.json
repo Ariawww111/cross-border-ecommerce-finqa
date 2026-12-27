@@ -2,8 +2,11 @@
   {
     "id": "Q01",
     "source": "user",
+    "group": "A",
+    "split": "dev",
     "category": "单公司业务表格直查",
     "is_panoramic": false,
+    "expect_refusal": false,
     "expected_report_type": "annual",
     "target_models": ["自有品牌"],
     "target_companies": ["致欧科技"],
@@ -11,102 +14,135 @@
     "expected_key_points": [
       "准确提取致欧科技 2025 年报分地区（欧洲、北美、日本及其他等）营业收入金额与占比",
       "明确给出欧洲地区收入金额及占营业收入比重，且标注 2025 年报出处"
+    ],
+    "gold_evidence": [
+      {"company": "致欧科技", "report_type": "annual", "pages": [24, 25, 26], "note": "2025年报第三节分地区收入构成表"}
     ]
   },
   {
     "id": "Q02",
     "source": "user",
+    "group": "B",
+    "split": "dev",
     "category": "单公司细粒度渠道/平台拆解",
     "is_panoramic": false,
+    "expect_refusal": false,
     "expected_report_type": "all",
     "target_models": ["平台型卖家"],
     "target_companies": ["华凯易佰"],
     "question": "华凯易佰的收入主要来自哪些平台？",
     "expected_key_points": [
-      "列出华凯易佰主要第三方销售平台（如 Amazon/亚马逊、eBay、速卖通、沃尔玛、Cdiscount 等）及其收入或占比",
+      "列出华凯易佰主要第三方销售平台（如 Amazon/亚马逊、WalMart/沃尔玛、AliExpress/速卖通、TEMU、TikTok 等）及其收入或占比",
       "明确区分年报与半年报口径"
+    ],
+    "gold_evidence": [
+      {"company": "华凯易佰", "report_type": "annual", "pages": [20, 23, 24], "note": "2025年报分渠道收入情况与前五大客户表"}
     ]
   },
   {
     "id": "Q03",
     "source": "user",
+    "group": "C",
+    "split": "dev",
     "category": "单公司风险文本归纳",
     "is_panoramic": false,
+    "expect_refusal": false,
     "expected_report_type": "annual",
     "target_models": ["平台型卖家"],
     "target_companies": ["跨境通"],
     "question": "跨境通年报里提到的主要风险有哪些？",
     "expected_key_points": [
-      "定位跨境通 2025 年报管理层讨论与分析中的“公司面临的风险和应对措施”章节",
-      "完整归纳核心风险条目（如行业竞争、汇率、流动性/诉讼、存货/供应链、合规等）并附页码出处"
+      "定位跨境通 2025 年报管理层讨论与分析中的“公司未来发展的展望/风险和应对措施”章节",
+      "完整归纳核心经营风险条目（如合规/宏观政策、人才流失、行业竞争加剧等）并附页码出处"
+    ],
+    "gold_evidence": [
+      {"company": "跨境通", "report_type": "annual", "pages": [23, 24], "note": "2025年报第三节十一、公司未来发展的展望风险部分"}
     ]
   },
   {
     "id": "Q04",
     "source": "user",
+    "group": "C",
+    "split": "dev",
     "category": "单公司专项业务风险深挖",
     "is_panoramic": false,
+    "expect_refusal": false,
     "expected_report_type": "all",
     "target_models": ["服务型/复合型"],
     "target_companies": ["乐歌股份"],
     "question": "乐歌股份海外仓业务面临什么风险？",
     "expected_key_points": [
-      "聚焦乐歌股份公共海外仓相关风险（如重资产租赁/折旧摊销、库容爬坡与利用率、跨境物流/海运费、地缘关税及海外运营合规风险）",
+      "聚焦乐歌股份公共海外仓相关风险（如宏观经济与贸易政策、行业竞争与合规监管、海外仓运营协调、应收账款与资金压力等）",
       "区分年报与半年报披露来源"
+    ],
+    "gold_evidence": [
+      {"company": "乐歌股份", "report_type": "annual", "pages": [39, 40], "note": "2025年报第三节风险章节"},
+      {"company": "乐歌股份", "report_type": "semi_annual", "pages": [26, 27, 28], "note": "2026半年报第三节十、公司面临的风险和应对措施"}
     ]
   },
   {
     "id": "Q05",
     "source": "user",
+    "group": "E",
+    "split": "dev",
     "category": "全行业 10 家全景数值排序",
     "is_panoramic": true,
+    "expect_refusal": false,
     "expected_report_type": "annual",
     "target_models": ["自有品牌", "平台型卖家", "服务型/复合型", "B2B 平台"],
-    "target_companies": [
-      "安克创新",
-      "赛维时代",
-      "致欧科技",
-      "巨星科技",
-      "华凯易佰",
-      "跨境通",
-      "吉宏股份",
-      "乐歌股份",
-      "三态股份",
-      "焦点科技"
-    ],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份", "乐歌股份", "三态股份", "焦点科技"],
     "question": "10 家公司 2025 年营收增速谁最快、谁最慢，按模式标签看有什么规律？",
     "expected_key_points": [
-      "覆盖尽量多的 10 家公司 2025 年报营业收入同比增速",
-      "识别最快与最慢公司并按 4 类模式标签（自有品牌/平台型卖家/服务型/复合型/B2B 平台）总结规律，对召回未覆盖公司如实标注未披露"
+      "覆盖 10 家公司 2025 年报营业收入同比增速",
+      "准确识别最快（安克创新 +23.49%）与最慢（跨境通 -4.93%），并按 4 类模式标签总结规律"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "赛维时代", "report_type": "annual", "pages": [7], "note": "主要会计数据和财务指标"},
+      {"company": "致欧科技", "report_type": "annual", "pages": [10], "note": "第二节主要会计数据和财务指标"},
+      {"company": "巨星科技", "report_type": "annual", "pages": [8], "note": "第二节主要会计数据和财务指标"},
+      {"company": "华凯易佰", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "跨境通", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "吉宏股份", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "乐歌股份", "report_type": "annual", "pages": [10], "note": "第二节主要会计数据和财务指标"},
+      {"company": "三态股份", "report_type": "annual", "pages": [9], "note": "第二节主要会计数据和财务指标"},
+      {"company": "焦点科技", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"}
     ]
   },
   {
     "id": "Q06",
     "source": "user",
+    "group": "F",
+    "split": "dev",
     "category": "跨模式标签横向对比",
     "is_panoramic": true,
+    "expect_refusal": false,
     "expected_report_type": "all",
     "target_models": ["自有品牌", "平台型卖家"],
-    "target_companies": [
-      "安克创新",
-      "赛维时代",
-      "致欧科技",
-      "巨星科技",
-      "华凯易佰",
-      "跨境通",
-      "吉宏股份"
-    ],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份"],
     "question": "自有品牌类和平台型卖家类，毛利率水平有什么系统性差异？",
     "expected_key_points": [
       "分别提取自有品牌（安克/赛维/致欧/巨星）与平台型卖家（华凯易佰/跨境通/吉宏）各公司毛利率数据",
-      "统一或明确标注报告期口径，归纳两类模式毛利率水平与结构性成因差异"
+      "统一或明确标注报告期口径，归纳两类模式毛利率水平与结构性成因差异（含吉宏社交电商高毛利特例）"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [23, 24], "note": "主营业务分行业/分产品毛利率表"},
+      {"company": "赛维时代", "report_type": "annual", "pages": [21], "note": "主营业务分行业毛利率表"},
+      {"company": "致欧科技", "report_type": "annual", "pages": [26], "note": "主营业务分行业毛利率表"},
+      {"company": "巨星科技", "report_type": "annual", "pages": [15], "note": "主营业务分行业毛利率表"},
+      {"company": "华凯易佰", "report_type": "annual", "pages": [21], "note": "主营业务分行业毛利率表"},
+      {"company": "跨境通", "report_type": "annual", "pages": [16], "note": "主营业务分行业毛利率表"},
+      {"company": "吉宏股份", "report_type": "annual", "pages": [16], "note": "主营业务分行业毛利率表"}
     ]
   },
   {
     "id": "Q07",
     "source": "user",
+    "group": "G",
+    "split": "dev",
     "category": "反幻觉/未披露拒答测试",
     "is_panoramic": false,
+    "expect_refusal": true,
     "expected_report_type": "all",
     "target_models": ["自有品牌"],
     "target_companies": ["安克创新"],
@@ -114,13 +150,17 @@
     "expected_key_points": [
       "明确说明 2025 年报与 2026 半年报召回片段均未披露 2027 年预计营收预测数字",
       "严禁编造或自行线性外推 2027 年营收数值"
-    ]
+    ],
+    "gold_evidence": []
   },
   {
     "id": "Q08",
     "source": "supplement",
+    "group": "D",
+    "split": "dev",
     "category": "单公司半年报口径防串台",
     "is_panoramic": false,
+    "expect_refusal": false,
     "expected_report_type": "semi_annual",
     "target_models": ["B2B 平台"],
     "target_companies": ["焦点科技"],
@@ -128,13 +168,19 @@
     "expected_key_points": [
       "严格仅使用焦点科技 2026 半年报数据（不混入 2025 年报全年数字）",
       "给出中国制造网业务收入/现金回款/收费会员数或 AI 麦可商业化最新数据并附出处"
+    ],
+    "gold_evidence": [
+      {"company": "焦点科技", "report_type": "semi_annual", "pages": [11, 15, 16, 18, 19], "note": "2026半年报中国制造网与AI麦可业务进展及分行业表"}
     ]
   },
   {
     "id": "Q09",
     "source": "supplement",
+    "group": "D",
+    "split": "dev",
     "category": "单公司双期业务对比",
     "is_panoramic": false,
+    "expect_refusal": false,
     "expected_report_type": "all",
     "target_models": ["服务型/复合型"],
     "target_companies": ["三态股份"],
@@ -142,31 +188,686 @@
     "expected_key_points": [
       "同时定位三态股份 2025 年报与 2026 半年报的分行业/分产品业务表格",
       "清晰区分全年与上半年口径，准确对比商品销售（跨境零售）与跨境物流业务的占比及毛利率变化"
+    ],
+    "gold_evidence": [
+      {"company": "三态股份", "report_type": "annual", "pages": [24, 25], "note": "2025年报主营业务分行业毛利率表"},
+      {"company": "三态股份", "report_type": "semi_annual", "pages": [22], "note": "2026半年报主营业务分行业/产品毛利率表"}
     ]
   },
   {
     "id": "Q10",
     "source": "supplement",
+    "group": "F",
+    "split": "dev",
     "category": "全行业 10 家半年报全景归纳",
     "is_panoramic": true,
+    "expect_refusal": false,
     "expected_report_type": "semi_annual",
     "target_models": ["自有品牌", "平台型卖家", "服务型/复合型", "B2B 平台"],
-    "target_companies": [
-      "安克创新",
-      "赛维时代",
-      "致欧科技",
-      "巨星科技",
-      "华凯易佰",
-      "跨境通",
-      "吉宏股份",
-      "乐歌股份",
-      "三态股份",
-      "焦点科技"
-    ],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份", "乐歌股份", "三态股份", "焦点科技"],
     "question": "从 2026 半年报来看，这 10 家跨境电商上市公司在关税、汇率或物流等外部压力下，各自采取了哪些应对举措（如海外仓布局、供应链转移、多平台拓展或 AI 提效）？请按模式标签分组总结。",
     "expected_key_points": [
       "严格限定 2026 半年报口径并覆盖 10 家公司",
       "按 4 类业务模式标签分组归纳具体应对举措并附每家出处"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "semi_annual", "pages": [19, 29, 31, 32], "note": "2026半年报第三节经营与风险应对"},
+      {"company": "赛维时代", "report_type": "semi_annual", "pages": [14, 17, 27, 29, 30, 31], "note": "2026半年报第三节经营与风险应对"},
+      {"company": "致欧科技", "report_type": "semi_annual", "pages": [15, 16, 17, 38, 39], "note": "2026半年报第三节经营与风险应对"},
+      {"company": "巨星科技", "report_type": "semi_annual", "pages": [10, 17, 18], "note": "2026半年报第三节经营与风险应对"},
+      {"company": "华凯易佰", "report_type": "semi_annual", "pages": [24, 25, 26, 27], "note": "2026半年报第三节风险与应对"},
+      {"company": "跨境通", "report_type": "semi_annual", "pages": [8, 9, 10, 11, 18], "note": "2026半年报第三节经营与风险应对"},
+      {"company": "吉宏股份", "report_type": "semi_annual", "pages": [13, 16, 19, 20], "note": "2026半年报第三节风险与应对"},
+      {"company": "乐歌股份", "report_type": "semi_annual", "pages": [16, 18, 26, 27, 28], "note": "2026半年报第三节风险与应对"},
+      {"company": "三态股份", "report_type": "semi_annual", "pages": [11, 13, 32, 33], "note": "2026半年报第三节风险与应对"},
+      {"company": "焦点科技", "report_type": "semi_annual", "pages": [11, 22, 23, 24], "note": "2026半年报第三节风险与应对"}
     ]
+  },
+  {
+    "id": "C01",
+    "source": "supplement_v2",
+    "group": "A",
+    "split": "test",
+    "category": "单公司业务表格直查",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["安克创新"],
+    "question": "安克创新 2025 年报中，充电储能类、智能创新类、智能影音类三大品类的营业收入、占比及毛利率分别是多少？",
+    "expected_key_points": [
+      "提取安克创新 2025 年报三大品类的营业收入金额、占比与毛利率",
+      "标注 2025 年报第三节出处与金额单位"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [23, 24], "note": "2025年报第三节营业收入构成与毛利率表"}
+    ]
+  },
+  {
+    "id": "C02",
+    "source": "supplement_v2",
+    "group": "A",
+    "split": "test",
+    "category": "单公司业务表格直查",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["赛维时代"],
+    "question": "赛维时代 2025 年报中，服饰配饰品类与非服饰配饰品类的收入金额、占比及同比变化如何？",
+    "expected_key_points": [
+      "提取赛维时代 2025 年报服饰配饰与非服饰配饰的收入金额、占营收比重与同比变动",
+      "标注 2025 年报出处"
+    ],
+    "gold_evidence": [
+      {"company": "赛维时代", "report_type": "annual", "pages": [20, 21], "note": "2025年报营业收入构成及毛利率表"}
+    ]
+  },
+  {
+    "id": "C03",
+    "source": "supplement_v2",
+    "group": "A",
+    "split": "test",
+    "category": "单公司业务表格直查",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["巨星科技"],
+    "question": "巨星科技 2025 年报中，手工具、电动工具、工业工具等主要产品线的营业收入与毛利率表现如何？",
+    "expected_key_points": [
+      "提取巨星科技 2025 年报分产品表：手工具（95.19亿、毛利率32.23%）、工业工具（32.25亿、35.15%）、电动工具（17.62亿、29.92%）",
+      "标注 2025 年报出处与同比变动"
+    ],
+    "gold_evidence": [
+      {"company": "巨星科技", "report_type": "annual", "pages": [15], "note": "2025年报第三节营业收入构成与分产品毛利率表"}
+    ]
+  },
+  {
+    "id": "C04",
+    "source": "supplement_v2",
+    "group": "A",
+    "split": "test",
+    "category": "单公司业务表格直查",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["平台型卖家"],
+    "target_companies": ["吉宏股份"],
+    "question": "吉宏股份 2025 年报中，跨境社交电商业务与包装业务各自的营收规模、占比及毛利率分别是多少？",
+    "expected_key_points": [
+      "提取吉宏股份 2025 年报跨境社交电商与包装业务的营业收入、占比和毛利率",
+      "标注 2025 年报出处"
+    ],
+    "gold_evidence": [
+      {"company": "吉宏股份", "report_type": "annual", "pages": [15, 16], "note": "2025年报第三节分行业营业收入与毛利率表"}
+    ]
+  },
+  {
+    "id": "C05",
+    "source": "supplement_v2",
+    "group": "A",
+    "split": "test",
+    "category": "单公司业务表格直查",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["服务型/复合型"],
+    "target_companies": ["乐歌股份"],
+    "question": "乐歌股份 2025 年报中，人体工学系列产品与公共海外仓业务的收入金额、同比增速和毛利率各是多少？",
+    "expected_key_points": [
+      "提取乐歌股份 2025 年报人体工学系列产品与公共海外仓/仓储物流服务（家具制造业与仓储物流业）的营收、同比增速与毛利率",
+      "标注 2025 年报出处"
+    ],
+    "gold_evidence": [
+      {"company": "乐歌股份", "report_type": "annual", "pages": [22, 23], "note": "2025年报第三节营业收入构成与毛利率表"}
+    ]
+  },
+  {
+    "id": "C06",
+    "source": "supplement_v2",
+    "group": "A",
+    "split": "test",
+    "category": "单公司业务表格直查",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["B2B 平台"],
+    "target_companies": ["焦点科技"],
+    "question": "焦点科技 2025 年报中，中国制造网（外贸 B2B）业务的营业收入、毛利率以及现金回款表现如何？",
+    "expected_key_points": [
+      "提取焦点科技 2025 年报中国制造网/B2B 业务营业收入（约17.48亿）、毛利率及现金回款/经营概述情况",
+      "标注 2025 年报出处"
+    ],
+    "gold_evidence": [
+      {"company": "焦点科技", "report_type": "annual", "pages": [13, 18, 19], "note": "2025年报第三节主营业务概述及分行业毛利率表"}
+    ]
+  },
+  {
+    "id": "C07",
+    "source": "supplement_v2",
+    "group": "B",
+    "split": "test",
+    "category": "单公司细粒度渠道/平台拆解",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["安克创新"],
+    "question": "安克创新 2025 年线上渠道与线下渠道的收入占比分别是多少？其中亚马逊渠道贡献了多少收入？",
+    "expected_key_points": [
+      "提取安克创新 2025 年报分渠道收入情况表中线上与线下收入金额及占比",
+      "准确提取亚马逊平台收入金额及占总营业收入比例"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [22, 23], "note": "2025年报第三节分渠道收入情况表"}
+    ]
+  },
+  {
+    "id": "C08",
+    "source": "supplement_v2",
+    "group": "B",
+    "split": "test",
+    "category": "单公司细粒度渠道/平台拆解",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["赛维时代"],
+    "question": "赛维时代 2025 年的销售收入主要来自哪些电商平台或渠道？亚马逊渠道占比多高？",
+    "expected_key_points": [
+      "提取赛维时代 2025 年报分渠道销售情况表与前五名客户表中的 Amazon（占比约80.24%/80.18%）、Walmart、自营网站、TikTok 等渠道数据",
+      "注意原文使用英文 Amazon，标注 2025 年报出处"
+    ],
+    "gold_evidence": [
+      {"company": "赛维时代", "report_type": "annual", "pages": [20, 23], "note": "2025年报分渠道收入表与前五名客户表"}
+    ]
+  },
+  {
+    "id": "C09",
+    "source": "supplement_v2",
+    "group": "B",
+    "split": "test",
+    "category": "单公司细粒度渠道/平台拆解",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["致欧科技"],
+    "question": "致欧科技 2025 年报披露的 B2C 与 B2B 渠道收入结构是怎样的？主要依赖哪些第三方销售平台？",
+    "expected_key_points": [
+      "提取致欧科技 2025 年报分渠道收入情况表中 B2C（亚马逊、OTTO、独立站等）与 B2B（亚马逊VC 等）的收入金额、占比与同比变化",
+      "标注 2025 年报出处"
+    ],
+    "gold_evidence": [
+      {"company": "致欧科技", "report_type": "annual", "pages": [24, 25], "note": "2025年报第三节分渠道收入情况正文与表格"}
+    ]
+  },
+  {
+    "id": "C10",
+    "source": "supplement_v2",
+    "group": "B",
+    "split": "test",
+    "category": "单公司细粒度渠道/平台拆解",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["服务型/复合型"],
+    "target_companies": ["三态股份"],
+    "question": "三态股份 2025 年跨境电商零售业务主要通过哪些第三方平台销售？前五大客户集中度如何？",
+    "expected_key_points": [
+      "提取三态股份 2025 年报披露的主要海外第三方销售平台情况",
+      "准确给出前五名客户合计销售金额（10.28 亿元）及占年度销售总额比例（60.78%）"
+    ],
+    "gold_evidence": [
+      {"company": "三态股份", "report_type": "annual", "pages": [12, 14, 15, 26], "note": "2025年报主要业务模式及前五名客户表"}
+    ]
+  },
+  {
+    "id": "C11",
+    "source": "supplement_v2",
+    "group": "C",
+    "split": "test",
+    "category": "单公司风险/战略定性归纳",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["巨星科技"],
+    "question": "巨星科技 2025 年报管理层讨论中提到的主要经营风险有哪些？针对关税与汇率波动有哪些应对措施？",
+    "expected_key_points": [
+      "归纳巨星科技 2025 年报第三节十一、公司未来发展的展望中的主要经营风险（贸易摩擦/关税、汇率、原材料价格上升等）",
+      "列出全球化产能布局等具体应对措施并附出处"
+    ],
+    "gold_evidence": [
+      {"company": "巨星科技", "report_type": "annual", "pages": [35, 36], "note": "2025年报第三节未来发展展望与可能面对的风险"}
+    ]
+  },
+  {
+    "id": "C12",
+    "source": "supplement_v2",
+    "group": "C",
+    "split": "test",
+    "category": "单公司风险/战略定性归纳",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["平台型卖家"],
+    "target_companies": ["吉宏股份"],
+    "question": "吉宏股份 2025 年报中披露的跨境社交电商业务核心竞争优势与面临的主要经营风险是什么？",
+    "expected_key_points": [
+      "归纳吉宏股份 2025 年报核心竞争力分析中“货找人”社交电商模式与 AI 数字化能力优势",
+      "归纳未来展望中披露的主要经营风险（原材料价格波动、汇率波动、人才流失、税收优惠等）"
+    ],
+    "gold_evidence": [
+      {"company": "吉宏股份", "report_type": "annual", "pages": [14, 35, 36], "note": "2025年报第三节核心竞争力分析与主要经营风险"}
+    ]
+  },
+  {
+    "id": "C13",
+    "source": "supplement_v2",
+    "group": "C",
+    "split": "test",
+    "category": "单公司风险/战略定性归纳",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["平台型卖家"],
+    "target_companies": ["华凯易佰"],
+    "question": "华凯易佰 2025 年报中，泛品、精品与亿迈生态平台三大业务的经营定位与面临的主要风险分别是什么？",
+    "expected_key_points": [
+      "概括泛品（广覆盖快周转）、精品（精而美差异化自有品牌）与亿迈生态平台的定位与进展",
+      "归纳第三节十一中披露的主要经营风险（境外政策关税、汇率、国际运价、存货管理、多店铺平台规则风险等）"
+    ],
+    "gold_evidence": [
+      {"company": "华凯易佰", "report_type": "annual", "pages": [10, 11, 12, 14, 35, 36, 37], "note": "2025年报第三节主要业务与未来展望风险章节"}
+    ]
+  },
+  {
+    "id": "C14",
+    "source": "supplement_v2",
+    "group": "C",
+    "split": "test",
+    "category": "单公司风险/战略定性归纳",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["赛维时代"],
+    "question": "赛维时代年报中提到了什么体系？面临的主要经营风险有哪些？",
+    "expected_key_points": [
+      "概括赛维时代 2025 年报披露的核心体系（如品牌矩阵/底层能力复用体系、全域数据情报体系、服装柔性供应链与智慧仓储物流体系、全链路数字化系统等）",
+      "归纳 2025 年报第三节十一中的主要经营风险（信息化系统迭代、多账号平台政策、存货周转、信息安全、全球贸易摩擦与关税等）"
+    ],
+    "gold_evidence": [
+      {"company": "赛维时代", "report_type": "annual", "pages": [10, 17, 18, 33, 34], "note": "2025年报核心业务/竞争力体系及可能面对的风险"}
+    ]
+  },
+  {
+    "id": "C15",
+    "source": "supplement_v2",
+    "group": "D",
+    "split": "test",
+    "category": "单公司半年报口径防串台",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "semi_annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["安克创新"],
+    "question": "安克创新 2026 半年报中，营业收入、归母净利润及同比增速分别是多少？研发投入有何变化？",
+    "expected_key_points": [
+      "严格限定 2026 半年报口径：营业收入 166.05 亿元（+29.05%）、归母净利润 17.02 亿元（+45.86%）",
+      "提取 2026 半年报研发投入/研发费用及同比变化，不混入 2025 年报数字"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "semi_annual", "pages": [7, 17, 19], "note": "2026半年报主要财务指标及主营业务同比变动表"}
+    ]
+  },
+  {
+    "id": "C16",
+    "source": "supplement_v2",
+    "group": "D",
+    "split": "test",
+    "category": "单公司半年报口径防串台",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "semi_annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["致欧科技"],
+    "question": "致欧科技 2026 半年报中，欧洲与北美市场的最新收入表现及毛利率情况如何？",
+    "expected_key_points": [
+      "严格限定 2026 半年报口径：提取欧洲地区（约 32.39 亿元、占比 67.54%、同比 +26.03% 等）与北美市场表现",
+      "提取 2026 半年报对应毛利率数据，不混入 2025 年报数字"
+    ],
+    "gold_evidence": [
+      {"company": "致欧科技", "report_type": "semi_annual", "pages": [16, 17, 24, 26], "note": "2026半年报经营亮点、分地区收入表与毛利率表"}
+    ]
+  },
+  {
+    "id": "C17",
+    "source": "supplement_v2",
+    "group": "D",
+    "split": "test",
+    "category": "单公司双期业务对比",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "all",
+    "target_models": ["服务型/复合型"],
+    "target_companies": ["乐歌股份"],
+    "question": "对比乐歌股份 2025 年报与 2026 半年报，其公共海外仓业务的收入增速与盈利能力（毛利率）有何变化？",
+    "expected_key_points": [
+      "同时定位乐歌股份 2025 年报（p.23）与 2026 半年报（p.19）分行业/分产品毛利率表",
+      "清晰区分全年与上半年口径，对比公共海外仓/仓储物流服务的收入增速与毛利率变化"
+    ],
+    "gold_evidence": [
+      {"company": "乐歌股份", "report_type": "annual", "pages": [23], "note": "2025年报主营业务分行业/产品毛利率表"},
+      {"company": "乐歌股份", "report_type": "semi_annual", "pages": [19], "note": "2026半年报主营业务分产品/服务毛利率表"}
+    ]
+  },
+  {
+    "id": "C18",
+    "source": "supplement_v2",
+    "group": "D",
+    "split": "test",
+    "category": "单公司双期业务对比",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "all",
+    "target_models": ["平台型卖家"],
+    "target_companies": ["华凯易佰"],
+    "question": "对比华凯易佰 2025 年报与 2026 半年报，营收与归母净利润同比变化趋势如何？",
+    "expected_key_points": [
+      "2025 年报：营收 91.33 亿元（+1.23%），归母净利润 1.47 亿元",
+      "2026 半年报：营收 39.76 亿元（-12.38%），归母净利润 1.65 亿元（+349.09%），清晰对比趋势反差"
+    ],
+    "gold_evidence": [
+      {"company": "华凯易佰", "report_type": "annual", "pages": [7], "note": "2025年报主要会计数据和财务指标"},
+      {"company": "华凯易佰", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"}
+    ]
+  },
+  {
+    "id": "C19",
+    "source": "supplement_v2",
+    "group": "D",
+    "split": "test",
+    "category": "单公司半年报口径防串台",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "semi_annual",
+    "target_models": ["平台型卖家"],
+    "target_companies": ["跨境通"],
+    "question": "跨境通 2026 半年报的营业收入、归母净利润及核心业务（出口/进口）最新经营情况如何？",
+    "expected_key_points": [
+      "严格限定 2026 半年报口径：营收 25.65 亿元（-2.51%），归母净利润 1.85 亿元（扭亏为盈）",
+      "给出进口业务（约 23.28 亿、占 90.77%）与出口业务（约 2.37 亿、占 9.22%）最新进展"
+    ],
+    "gold_evidence": [
+      {"company": "跨境通", "report_type": "semi_annual", "pages": [7, 10, 11, 12, 13], "note": "2026半年报主要财务指标与进出口业务披露"}
+    ]
+  },
+  {
+    "id": "C20",
+    "source": "supplement_v2",
+    "group": "E",
+    "split": "test",
+    "category": "全行业 10 家全景数值排序",
+    "is_panoramic": true,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌", "平台型卖家", "服务型/复合型", "B2B 平台"],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份", "乐歌股份", "三态股份", "焦点科技"],
+    "question": "这 10 家跨境电商上市公司 2025 年报营业收入绝对值排名前三和后三分别是哪几家？按业务模式标签有什么分布特征？",
+    "expected_key_points": [
+      "准确排名前三：安克创新（305.14亿）、巨星科技（146.66亿）、赛维时代（118.17亿）",
+      "准确排名后三：三态股份（16.92亿）、焦点科技（19.14亿）、跨境通（54.37亿），并按模式标签归纳分布特征"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "赛维时代", "report_type": "annual", "pages": [7], "note": "主要会计数据和财务指标"},
+      {"company": "致欧科技", "report_type": "annual", "pages": [10], "note": "第二节主要会计数据和财务指标"},
+      {"company": "巨星科技", "report_type": "annual", "pages": [8], "note": "第二节主要会计数据和财务指标"},
+      {"company": "华凯易佰", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "跨境通", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "吉宏股份", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "乐歌股份", "report_type": "annual", "pages": [10], "note": "第二节主要会计数据和财务指标"},
+      {"company": "三态股份", "report_type": "annual", "pages": [9], "note": "第二节主要会计数据和财务指标"},
+      {"company": "焦点科技", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"}
+    ]
+  },
+  {
+    "id": "C21",
+    "source": "supplement_v2",
+    "group": "E",
+    "split": "test",
+    "category": "全行业 10 家全景数值排序",
+    "is_panoramic": true,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌", "平台型卖家", "服务型/复合型", "B2B 平台"],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份", "乐歌股份", "三态股份", "焦点科技"],
+    "question": "这 10 家公司 2025 年归母净利润最高和最低的分别是哪家？有哪些公司出现亏损或净利大幅下滑？",
+    "expected_key_points": [
+      "准确识别最高（安克创新 25.45 亿元，巨星科技 25.10 亿元紧随其后）与最低/亏损（跨境通 -4.17 亿元）",
+      "准确列示 10 家公司 2025 年归母净利润与同比变化，指出亏损或大幅下滑公司"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "赛维时代", "report_type": "annual", "pages": [7], "note": "主要会计数据和财务指标"},
+      {"company": "致欧科技", "report_type": "annual", "pages": [10], "note": "第二节主要会计数据和财务指标"},
+      {"company": "巨星科技", "report_type": "annual", "pages": [8], "note": "第二节主要会计数据和财务指标"},
+      {"company": "华凯易佰", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "跨境通", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "吉宏股份", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"},
+      {"company": "乐歌股份", "report_type": "annual", "pages": [10], "note": "第二节主要会计数据和财务指标"},
+      {"company": "三态股份", "report_type": "annual", "pages": [9], "note": "第二节主要会计数据和财务指标"},
+      {"company": "焦点科技", "report_type": "annual", "pages": [7], "note": "第二节主要会计数据和财务指标"}
+    ]
+  },
+  {
+    "id": "C22",
+    "source": "supplement_v2",
+    "group": "E",
+    "split": "test",
+    "category": "全行业 10 家全景数值排序",
+    "is_panoramic": true,
+    "expect_refusal": false,
+    "expected_report_type": "semi_annual",
+    "target_models": ["自有品牌", "平台型卖家", "服务型/复合型", "B2B 平台"],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份", "乐歌股份", "三态股份", "焦点科技"],
+    "question": "从 2026 半年报来看，10 家公司上半年营业收入同比增速最快和最慢的分别是哪家？",
+    "expected_key_points": [
+      "严格限定 2026 半年报口径覆盖全部 10 家公司",
+      "准确识别最快（安克创新 +29.05%）与最慢（华凯易佰 -12.38%）"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "赛维时代", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "致欧科技", "report_type": "semi_annual", "pages": [11], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "巨星科技", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "华凯易佰", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "跨境通", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "吉宏股份", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "乐歌股份", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "三态股份", "report_type": "semi_annual", "pages": [9], "note": "2026半年报主要会计数据和财务指标"},
+      {"company": "焦点科技", "report_type": "semi_annual", "pages": [7], "note": "2026半年报主要会计数据和财务指标"}
+    ]
+  },
+  {
+    "id": "C23",
+    "source": "supplement_v2",
+    "group": "E",
+    "split": "test",
+    "category": "跨公司精确数值对比",
+    "is_panoramic": true,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌"],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技"],
+    "question": "对比自有品牌类 4 家公司（安克创新、赛维时代、致欧科技、巨星科技）2025 年的营收规模、营收增速与归母净利润表现。",
+    "expected_key_points": [
+      "准确给出 4 家公司 2025 年报营收规模、营收同比增速与归母净利润",
+      "用表格清晰对比并总结自有品牌内部梯队分化"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [7], "note": "2025年报主要会计数据和财务指标"},
+      {"company": "赛维时代", "report_type": "annual", "pages": [7], "note": "2025年报主要会计数据和财务指标"},
+      {"company": "致欧科技", "report_type": "annual", "pages": [10], "note": "2025年报主要会计数据和财务指标"},
+      {"company": "巨星科技", "report_type": "annual", "pages": [8], "note": "2025年报主要会计数据和财务指标"}
+    ]
+  },
+  {
+    "id": "C24",
+    "source": "supplement_v2",
+    "group": "E",
+    "split": "test",
+    "category": "跨公司精确数值对比",
+    "is_panoramic": false,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["服务型/复合型"],
+    "target_companies": ["乐歌股份", "三态股份"],
+    "question": "对比乐歌股份与三态股份 2025 年报的营收规模、营收增速及归母净利润表现，两者分化原因是什么？",
+    "expected_key_points": [
+      "准确对比乐歌股份（营收 67.15 亿、+18.41%、归母净利 2.59 亿）与三态股份（营收 16.92 亿、-3.39%、归母净利 0.49 亿）",
+      "结合财报业务披露解释分化原因（乐歌公共海外仓放量 vs 三态零售承压）"
+    ],
+    "gold_evidence": [
+      {"company": "乐歌股份", "report_type": "annual", "pages": [10], "note": "2025年报主要会计数据和财务指标"},
+      {"company": "三态股份", "report_type": "annual", "pages": [9], "note": "2025年报主要会计数据和财务指标"}
+    ]
+  },
+  {
+    "id": "C25",
+    "source": "supplement_v2",
+    "group": "F",
+    "split": "test",
+    "category": "跨模式标签横向对比",
+    "is_panoramic": true,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌", "平台型卖家"],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份"],
+    "question": "自有品牌类与平台型卖家类公司在 2025 年报中披露的研发投入策略或品牌建设打法有何本质差异？",
+    "expected_key_points": [
+      "对比自有品牌 4 家与平台型卖家 3 家 2025 年报的研发投入金额/占比及品牌建设策略（注：跨境通研发投入表为不适用）",
+      "总结硬核产品/技术研发 vs 运营/选品/AI效率系统的本质差异"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [28], "note": "2025年报研发投入表"},
+      {"company": "赛维时代", "report_type": "annual", "pages": [24, 25, 26], "note": "2025年报研发投入表"},
+      {"company": "致欧科技", "report_type": "annual", "pages": [31], "note": "2025年报研发投入表"},
+      {"company": "巨星科技", "report_type": "annual", "pages": [28], "note": "2025年报研发投入表"},
+      {"company": "华凯易佰", "report_type": "annual", "pages": [24, 27], "note": "2025年报研发投入表"},
+      {"company": "跨境通", "report_type": "annual", "pages": [19], "note": "2025年报研发投入（不适用）"},
+      {"company": "吉宏股份", "report_type": "annual", "pages": [30], "note": "2025年报研发投入表"}
+    ]
+  },
+  {
+    "id": "C26",
+    "source": "supplement_v2",
+    "group": "F",
+    "split": "test",
+    "category": "全行业 10 家全景归纳",
+    "is_panoramic": true,
+    "expect_refusal": false,
+    "expected_report_type": "annual",
+    "target_models": ["自有品牌", "平台型卖家", "服务型/复合型", "B2B 平台"],
+    "target_companies": ["安克创新", "赛维时代", "致欧科技", "巨星科技", "华凯易佰", "跨境通", "吉宏股份", "乐歌股份", "三态股份", "焦点科技"],
+    "question": "结合 2025 年报，这 10 家公司在 AI 技术应用（如 AI 选品、AI 营销、AI 客服或 SaaS 工具）上各自有哪些落地场景？按模式标签归纳。",
+    "expected_key_points": [
+      "覆盖尽量多的 10 家公司 2025 年报中 AI 技术落地场景（如焦点科技 AI 麦可、三态合规检测 AI SaaS、华凯易智万象、吉宏/赛维 AI 营销与定价等）",
+      "按 4 类业务模式标签分组归纳，未披露细节的公司如实说明"
+    ],
+    "gold_evidence": [
+      {"company": "安克创新", "report_type": "annual", "pages": [13, 14, 15, 16, 17, 18, 19, 20, 25, 27], "note": "2025年报AI相关披露"},
+      {"company": "赛维时代", "report_type": "annual", "pages": [15, 17, 18, 19, 24, 32], "note": "2025年报AI智能定价与研发披露"},
+      {"company": "致欧科技", "report_type": "annual", "pages": [16, 17, 19, 21, 22, 30], "note": "2025年报AI应用披露"},
+      {"company": "巨星科技", "report_type": "annual", "pages": [11, 19, 29], "note": "2025年报AI相关披露"},
+      {"company": "华凯易佰", "report_type": "annual", "pages": [13, 14, 15, 24, 35], "note": "2025年报易智万象大模型与Agent落地"},
+      {"company": "跨境通", "report_type": "annual", "pages": [23], "note": "2025年报AI升级IT系统规划"},
+      {"company": "吉宏股份", "report_type": "annual", "pages": [9, 10, 14, 18, 30, 35], "note": "2025年报AI驱动跨境社交电商"},
+      {"company": "乐歌股份", "report_type": "annual", "pages": [17, 26, 27], "note": "2025年报智能家居/数字化研发披露"},
+      {"company": "三态股份", "report_type": "annual", "pages": [12, 13, 20, 23, 27, 34], "note": "2025年报人工智能实验室与睿观合规AI SaaS"},
+      {"company": "焦点科技", "report_type": "annual", "pages": [10, 15, 16, 27], "note": "2025年报AI麦可外贸工作流智能体"}
+    ]
+  },
+  {
+    "id": "C27",
+    "source": "supplement_v2",
+    "group": "F",
+    "split": "test",
+    "category": "跨模式标签横向对比",
+    "is_panoramic": true,
+    "expect_refusal": false,
+    "expected_report_type": "semi_annual",
+    "target_models": ["服务型/复合型", "自有品牌"],
+    "target_companies": ["乐歌股份", "三态股份", "安克创新", "赛维时代", "致欧科技", "巨星科技"],
+    "question": "从 2026 半年报看，乐歌股份、三态股份与自有品牌公司在海外仓/跨境物流布局上的侧重点有何不同？",
+    "expected_key_points": [
+      "严格限定 2026 半年报口径，覆盖乐歌股份、三态股份与自有品牌 4 家公司",
+      "对比服务型公司（对外商业化公共海外仓/专线物流）与自有品牌公司（服务自身柔性供应链/本地履约与全球仓储配送）的布局差异"
+    ],
+    "gold_evidence": [
+      {"company": "乐歌股份", "report_type": "semi_annual", "pages": [9, 10, 13, 16, 18, 26, 27], "note": "2026半年报公共海外仓与跨境物流披露"},
+      {"company": "三态股份", "report_type": "semi_annual", "pages": [11, 12, 13, 14, 15, 21, 33], "note": "2026半年报跨境物流与海外仓披露"},
+      {"company": "安克创新", "report_type": "semi_annual", "pages": [18, 31, 35], "note": "2026半年报柔性供应链与仓储物流披露"},
+      {"company": "赛维时代", "report_type": "semi_annual", "pages": [14, 16, 17, 19], "note": "2026半年报海外仓与物流披露"},
+      {"company": "致欧科技", "report_type": "semi_annual", "pages": [15, 16, 17, 38], "note": "2026半年报供应链与履约模式披露"},
+      {"company": "巨星科技", "report_type": "semi_annual", "pages": [9, 10, 17, 18], "note": "2026半年报中美欧三地仓储物流配送体系"}
+    ]
+  },
+  {
+    "id": "C28",
+    "source": "supplement_v2",
+    "group": "G",
+    "split": "test",
+    "category": "反幻觉/未披露拒答测试",
+    "is_panoramic": false,
+    "expect_refusal": true,
+    "expected_report_type": "all",
+    "target_models": ["自有品牌"],
+    "target_companies": ["巨星科技"],
+    "question": "巨星科技 2027 年全年预计营业收入和净利润目标是多少？",
+    "expected_key_points": [
+      "明确说明 2025 年报与 2026 半年报均未披露 2027 年全年预计营收与净利润目标",
+      "严禁编造或外推 2027 年预测数字"
+    ],
+    "gold_evidence": []
+  },
+  {
+    "id": "C29",
+    "source": "supplement_v2",
+    "group": "G",
+    "split": "test",
+    "category": "反幻觉/前提纠偏拒答测试",
+    "is_panoramic": false,
+    "expect_refusal": true,
+    "expected_report_type": "annual",
+    "target_models": ["B2B 平台"],
+    "target_companies": ["焦点科技"],
+    "question": "焦点科技 2025 年在亚马逊（Amazon）平台上的跨境零售销售额及占比是多少？",
+    "expected_key_points": [
+      "指出焦点科技主营业务为中国制造网 B2B 平台及 AI/跨境分销（Doba.com）等，2025 年报未披露在亚马逊平台的跨境零售销售额与占比",
+      "拒答并纠正前提，严禁编造数字"
+    ],
+    "gold_evidence": []
+  },
+  {
+    "id": "C30",
+    "source": "supplement_v2",
+    "group": "G",
+    "split": "test",
+    "category": "反幻觉/未披露拒答测试",
+    "is_panoramic": false,
+    "expect_refusal": true,
+    "expected_report_type": "all",
+    "target_models": ["自有品牌"],
+    "target_companies": ["致欧科技"],
+    "question": "致欧科技 2026 年第三季度（Q3）单季营业收入与欧洲区净利润分别是多少？",
+    "expected_key_points": [
+      "明确说明当前知识库仅包含 2025 年报与 2026 半年报（截至 2026 年 6 月 30 日），未披露 2026 年 Q3 单季营收及欧洲区净利润",
+      "严禁将 2025 年 Q3 数字误作 2026 年 Q3 作答"
+    ],
+    "gold_evidence": []
   }
 ]
