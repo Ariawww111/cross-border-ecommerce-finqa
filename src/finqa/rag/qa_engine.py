@@ -71,9 +71,25 @@ class OpenAICompatibleLLMClient:
         if "dashscope.aliyuncs.com" in self.base_url.lower() or "qwen" in self.model.lower():
             kwargs["extra_body"] = {"enable_thinking": thinking}
 
+        if thinking:
+            # Use streaming in thinking mode to avoid idle HTTP disconnects during long CoT generation.
+            kwargs["stream"] = True
+            kwargs["stream_options"] = {"include_usage": True}
+
         resp = self.client.chat.completions.create(**kwargs)
-        text = (resp.choices[0].message.content or "").strip()
-        raw_usage = resp.usage
+        if thinking and not hasattr(resp, "choices"):
+            parts: list[str] = []
+            raw_usage = None
+            for chunk in resp:
+                if chunk.choices and chunk.choices[0].delta and chunk.choices[0].delta.content:
+                    parts.append(chunk.choices[0].delta.content)
+                if getattr(chunk, "usage", None) is not None:
+                    raw_usage = chunk.usage
+            text = "".join(parts).strip()
+        else:
+            text = (resp.choices[0].message.content or "").strip()
+            raw_usage = resp.usage
+
         usage = TokenUsage(
             prompt_tokens=int(getattr(raw_usage, "prompt_tokens", 0) or 0),
             completion_tokens=int(getattr(raw_usage, "completion_tokens", 0) or 0),
