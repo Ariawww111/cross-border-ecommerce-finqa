@@ -8,10 +8,10 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
-from finqa.config import AppSettings, COMPANIES, COMPANY_BY_NAME, load_settings
+from finqa.config import AppSettings, COMPANIES, COMPANY_BY_NAME, _is_real_api_key, load_settings
 from finqa.index.store import IndexStore
 from finqa.models import BusinessModel, QARequest, QAResponse
-from finqa.rag.qa_engine import QAEngine, create_qa_engine_from_settings
+from finqa.rag.qa_engine import OpenAICompatibleLLMClient, QAEngine, create_qa_engine_from_settings
 
 
 STATIC_DIR = Path(__file__).resolve().parent / "static"
@@ -35,7 +35,39 @@ def create_app(
         "settings": app_settings,
         "store": store,
         "engine": engine,
+        "engine_injected": engine is not None,
+        "llm_clients": {},
     }
+
+    def _get_llm_override(model_name: str | None) -> OpenAICompatibleLLMClient | None:
+        if not model_name or not model_name.strip():
+            return None
+        requested = model_name.strip()
+        if requested == app_settings.llm_model:
+            return None
+        if state["engine_injected"] and not (
+            app_settings.deepseek_configured or app_settings.llm_configured
+        ):
+            return None
+        cached = state["llm_clients"].get(requested)
+        if cached is not None:
+            return cached
+        base_url, api_key, resolved_model = app_settings.resolve_llm_credentials(requested)
+        if not _is_real_api_key(api_key):
+            raise HTTPException(
+                status_code=400,
+                detail=f"模型 {resolved_model} 尚未在 .env 中配置有效的 API Key",
+            )
+        client = OpenAICompatibleLLMClient(
+            base_url=base_url,
+            api_key=api_key,
+            model=resolved_model,
+            temperature=app_settings.llm_temperature,
+            max_tokens=app_settings.llm_max_tokens,
+            default_enable_thinking=app_settings.llm_enable_thinking,
+        )
+        state["llm_clients"][requested] = client
+        return client
 
     def _get_store() -> IndexStore:
         if state["store"] is None:
@@ -79,6 +111,22 @@ def create_app(
             total_chunks = idx_store.total_chunks
             dimensions = idx_store.dimensions
 
+        available_models = [
+            {
+                "id": app_settings.llm_model,
+                "label": f"{app_settings.llm_model}（低成本 / 全景默认）",
+                "available": app_settings.llm_configured,
+            }
+        ]
+        if app_settings.llm_model != "deepseek-flash":
+            available_models.append(
+                {
+                    "id": "deepseek-flash",
+                    "label": "deepseek-flash（极速响应 / 0幻觉）",
+                    "available": app_settings.deepseek_configured or app_settings.llm_configured,
+                }
+            )
+
         return {
             "status": "ok",
             "indexed_companies": indexed_companies,
@@ -86,6 +134,7 @@ def create_app(
             "total_chunks": total_chunks,
             "dimensions": dimensions,
             "llm_model": app_settings.llm_model,
+            "available_models": available_models,
             "llm_enable_thinking_default": app_settings.llm_enable_thinking,
             "embedding_model": app_settings.embedding_model,
             "query_embedding_model": app_settings.effective_query_embedding_model,
@@ -132,7 +181,10 @@ def create_app(
     @app.post("/api/qa", response_model=QAResponse)
     def ask_question(request: QARequest) -> QAResponse:
         qa_engine = _get_engine()
+        llm_override = _get_llm_override(request.llm_model)
         try:
+            if llm_override is not None:
+                return qa_engine.answer(request, llm_override=llm_override)
             return qa_engine.answer(request)
         except HTTPException:
             raise

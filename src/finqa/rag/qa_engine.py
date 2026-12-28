@@ -198,8 +198,18 @@ class QAEngine:
         plan, retrieved, _tool_block, trace = self._prepare_context(request)
         return plan, retrieved, trace
 
-    def answer(self, request: QARequest) -> QAResponse:
+    def answer(
+        self,
+        request: QARequest,
+        *,
+        llm_override: LLMClient | None = None,
+    ) -> QAResponse:
         t0 = time.perf_counter()
+        active_llm = llm_override or self.llm
+        active_model_name = (
+            getattr(active_llm, "model", "")
+            or (request.llm_model or "")
+        )
         plan, retrieved, tool_block, trace = self._prepare_context(request)
 
         if not retrieved:
@@ -211,6 +221,7 @@ class QAEngine:
                 detected_companies=plan.detected_companies,
                 detected_models=plan.detected_models,
                 citations=[],
+                llm_model=active_model_name,
                 enable_thinking=request.enable_thinking,
                 usage=TokenUsage(),
                 latency_ms=latency_ms,
@@ -224,12 +235,12 @@ class QAEngine:
             tool_block=tool_block,
         )
         try:
-            answer_text, usage = self.llm.generate(
+            answer_text, usage = active_llm.generate(
                 messages,
                 enable_thinking=request.enable_thinking,
             )
         except TypeError:
-            answer_text, usage = self.llm.generate(messages)
+            answer_text, usage = active_llm.generate(messages)
         cited_indices = extract_cited_indices(answer_text, max_index=len(retrieved))
 
         citations = [
@@ -249,6 +260,7 @@ class QAEngine:
             detected_companies=plan.detected_companies,
             detected_models=plan.detected_models,
             citations=citations,
+            llm_model=active_model_name,
             enable_thinking=request.enable_thinking,
             usage=usage,
             latency_ms=latency_ms,

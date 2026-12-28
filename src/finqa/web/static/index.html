@@ -47,8 +47,18 @@
             </div>
           </div>
 
+          <div class="control-item compact-selects">
+            <label title="支持在 Qwen（低成本/全景）与 DeepSeek（极速响应）之间一键切换">
+              问答模型
+              <select id="llmModelSelect">
+                <option value="qwen3.8-flash" selected>qwen3.8-flash（低成本 / 全景默认）</option>
+                <option value="deepseek-flash">deepseek-flash（极速响应 / 0幻觉）</option>
+              </select>
+            </label>
+          </div>
+
           <div class="control-item">
-            <label class="toggle-control" for="enableThinkingToggle" title="默认关闭以保持秒级响应；复杂推理时可勾选开启 qwen3.8-flash 深度思考">
+            <label class="toggle-control" for="enableThinkingToggle" title="默认关闭以保持秒级响应；复杂推理时可勾选开启深度思考">
               <input id="enableThinkingToggle" type="checkbox" />
               <span class="toggle-label">深度思考 (enable_thinking)</span>
             </label>

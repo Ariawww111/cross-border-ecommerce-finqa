@@ -19,6 +19,7 @@ const els = {
   selectedCountHint: document.getElementById("selectedCountHint"),
   clearCompaniesBtn: document.getElementById("clearCompaniesBtn"),
   reportTypeGroup: document.getElementById("reportTypeGroup"),
+  llmModelSelect: document.getElementById("llmModelSelect"),
   enableThinkingToggle: document.getElementById("enableThinkingToggle"),
   topKSelect: document.getElementById("topKSelect"),
   perCompanyKSelect: document.getElementById("perCompanyKSelect"),
@@ -437,6 +438,7 @@ async function submitQuestion(questionText) {
     per_company_k: Number(els.perCompanyKSelect.value),
     use_rerank: Boolean(els.useRerankToggle.checked && !els.useRerankToggle.disabled),
     enable_thinking: Boolean(els.enableThinkingToggle.checked),
+    llm_model: els.llmModelSelect ? els.llmModelSelect.value : null,
   };
 
   try {
@@ -461,6 +463,8 @@ async function submitQuestion(questionText) {
         : "meta-pill-purple";
 
     const thinkingLabel = data.enable_thinking ? "深度思考 ON" : "快速直答";
+    const usedModel = data.llm_model || (els.llmModelSelect ? els.llmModelSelect.value : "");
+    const modelPillHtml = usedModel ? `<span class="meta-pill">${escapeHtml(usedModel)}</span>` : "";
     const usage = data.usage || {};
     const sec = ((data.latency_ms || 0) / 1000).toFixed(1);
     const usageText = `耗时 ${sec}s · Token: 输入 ${(usage.prompt_tokens || 0).toLocaleString()} / 输出 ${(usage.completion_tokens || 0).toLocaleString()} / 合计 ${(usage.total_tokens || 0).toLocaleString()}`;
@@ -470,6 +474,7 @@ async function submitQuestion(questionText) {
         <div class="meta-badges">
           <span class="meta-pill meta-pill-emerald">${modeLabel(data.mode)}</span>
           <span class="meta-pill ${periodPillClass}">${reportTypeLabel(data.resolved_report_type)}</span>
+          ${modelPillHtml}
           <span class="meta-pill">${thinkingLabel}</span>
         </div>
         <span class="usage-stats">${usageText}</span>
@@ -560,7 +565,23 @@ async function init() {
     els.corpusBadge.textContent = `已入库：${health.indexed_companies} 家 · ${health.indexed_reports} 份财报 · ${Number(
       health.total_chunks || 0
     ).toLocaleString()} 切片`;
-    els.modelBadge.textContent = `${health.llm_model} · ${health.query_embedding_model} + BM25`;
+    const updateModelBadge = (modelId) => {
+      els.modelBadge.textContent = `${modelId} · ${health.query_embedding_model} + BM25`;
+    };
+    if (els.llmModelSelect && Array.isArray(health.available_models) && health.available_models.length) {
+      els.llmModelSelect.innerHTML = health.available_models
+        .map(
+          (m) =>
+            `<option value="${escapeHtml(m.id)}" ${m.id === health.llm_model ? "selected" : ""}>${escapeHtml(
+              m.label
+            )}</option>`
+        )
+        .join("");
+      els.llmModelSelect.addEventListener("change", () => {
+        updateModelBadge(els.llmModelSelect.value);
+      });
+    }
+    updateModelBadge(health.llm_model);
 
     els.enableThinkingToggle.checked = Boolean(health.llm_enable_thinking_default);
     if (health.rerank_enabled) {

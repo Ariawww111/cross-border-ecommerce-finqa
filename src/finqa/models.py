@@ -221,6 +221,7 @@ class QARequest(BaseModel):
     per_company_k: int = Field(default=2, ge=1, le=10)
     use_rerank: bool = False
     enable_thinking: bool = False
+    llm_model: str | None = None
 
     @field_validator("question")
     @classmethod
@@ -248,6 +249,7 @@ class QAResponse(BaseModel):
     detected_companies: list[str] = Field(default_factory=list)
     detected_models: list[BusinessModel] = Field(default_factory=list)
     citations: list[CitationItem] = Field(default_factory=list)
+    llm_model: str = ""
     enable_thinking: bool = False
     usage: TokenUsage | None = None
     latency_ms: int = Field(ge=0)

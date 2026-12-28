@@ -124,6 +124,7 @@ def test_frontend_health_and_companies_endpoints(tmp_path: Path) -> None:
     assert home.status_code == 200
     assert "跨境电商上市公司财报问答知识库" in home.text
     assert 'id="enableThinkingToggle"' in home.text
+    assert 'id="llmModelSelect"' in home.text
 
     health = client.get("/api/health").json()
     assert health["status"] == "ok"
@@ -131,6 +132,7 @@ def test_frontend_health_and_companies_endpoints(tmp_path: Path) -> None:
     assert health["total_chunks"] == 3
     assert health["llm_model"] == "qwen3.8-flash"
     assert health["llm_enable_thinking_default"] is False
+    assert [m["id"] for m in health["available_models"]] == ["qwen3.8-flash", "deepseek-flash"]
 
     comp = client.get("/api/companies").json()
     assert len(comp["companies"]) == 10
@@ -158,13 +160,18 @@ def test_qa_endpoint_enable_thinking_toggle_and_citations(tmp_path: Path) -> Non
     assert body1["citations"][0]["cited"] is True
     assert body1["usage"]["total_tokens"] == 970
 
-    # Explicit opt-in: enable_thinking=True
+    # Explicit opt-in: enable_thinking=True + custom model selection
     r2 = client.post(
         "/api/qa",
-        json={"question": "安克创新2025年报营收多少？", "enable_thinking": True},
+        json={
+            "question": "安克创新2025年报营收多少？",
+            "enable_thinking": True,
+            "llm_model": "deepseek-flash",
+        },
     )
     assert r2.status_code == 200
     assert r2.json()["enable_thinking"] is True
+    assert r2.json()["llm_model"] == "deepseek-flash"
     assert llm.calls[-1]["enable_thinking"] is True
 
     # Blank question rejected cleanly
