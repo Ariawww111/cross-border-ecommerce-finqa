@@ -7,7 +7,7 @@ from typing import Protocol
 
 from openai import OpenAI
 
-from finqa.config import AppSettings
+from finqa.config import AppSettings, _is_real_api_key
 from finqa.index.bm25_index import BM25Index
 from finqa.index.embedder import create_embedder
 from finqa.index.metrics import (
@@ -258,9 +258,10 @@ def create_qa_engine_from_settings(
     preset: str = "v2_full",
     llm_model: str | None = None,
 ) -> QAEngine:
-    """Load persisted hybrid index from settings and wire DashScope embedder + LLM."""
-    if not settings.llm_configured:
-        raise RuntimeError("LLM API key is not configured in environment / .env")
+    """Load persisted hybrid index from settings and wire embedder + LLM."""
+    base_url, api_key, resolved_model = settings.resolve_llm_credentials(llm_model)
+    if not _is_real_api_key(api_key):
+        raise RuntimeError(f"LLM API key is not configured for model '{resolved_model}' in environment / .env")
 
     store = IndexStore(settings.index_dir)
     store.load()
@@ -270,9 +271,9 @@ def create_qa_engine_from_settings(
     retriever = HybridRetriever(store=store, bm25=bm25, embedder=embedder, reranker=reranker)
     metrics_store = MetricsStore(store.db_path)
     llm = OpenAICompatibleLLMClient(
-        base_url=settings.llm_base_url,
-        api_key=settings.llm_api_key,
-        model=llm_model or settings.llm_model,
+        base_url=base_url,
+        api_key=api_key,
+        model=resolved_model,
         temperature=settings.llm_temperature,
         max_tokens=settings.llm_max_tokens,
         default_enable_thinking=settings.llm_enable_thinking,

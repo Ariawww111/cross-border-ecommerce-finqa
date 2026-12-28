@@ -23,6 +23,9 @@ MODEL_PRICES: dict[str, ModelPrice] = {
     "qwen-max": ModelPrice(input_per_m=2.40, output_per_m=9.60, is_estimate=False),
     "qwen3-max": ModelPrice(input_per_m=2.40, output_per_m=9.60, is_estimate=True),
     "qwen-turbo": ModelPrice(input_per_m=0.30, output_per_m=0.60, is_estimate=True),
+    # DeepSeek standard peak rates (RMB / 1M tokens, cache miss; off-peak is 50% off)
+    "deepseek-flash": ModelPrice(input_per_m=2.00, output_per_m=8.00, is_estimate=False),
+    "deepseek-v4.1-flash-1214": ModelPrice(input_per_m=2.00, output_per_m=8.00, is_estimate=False),
     "text-embedding-v2": ModelPrice(input_per_m=0.50, output_per_m=0.00, is_estimate=False),
     "text-embedding-async-v2": ModelPrice(input_per_m=0.50, output_per_m=0.00, is_estimate=False),
 }
@@ -33,9 +36,18 @@ def get_model_price(model_name: str) -> ModelPrice:
     key = (model_name or "").strip().lower()
     if key in MODEL_PRICES:
         return MODEL_PRICES[key]
-    for prefix in ("qwen3.8-flash", "qwen-max", "qwen3-max", "qwen-plus", "qwen-turbo", "qwen-flash"):
+    for prefix in (
+        "qwen3.8-flash",
+        "qwen-max",
+        "qwen3-max",
+        "qwen-plus",
+        "qwen-turbo",
+        "qwen-flash",
+        "deepseek-flash",
+        "deepseek-v4.1-flash",
+    ):
         if key.startswith(prefix):
-            return MODEL_PRICES[prefix]
+            return MODEL_PRICES.get(prefix, MODEL_PRICES["deepseek-flash"])
     if "max" in key:
         return ModelPrice(input_per_m=2.40, output_per_m=9.60, is_estimate=True)
     if "plus" in key:

@@ -14,6 +14,7 @@ from finqa.models import BusinessModel, CompanyInfo
 REPO_ROOT = Path(__file__).resolve().parent.parent.parent
 
 DEFAULT_DASHSCOPE_BASE_URL = "https://dashscope.aliyuncs.com/compatible-mode/v1"
+DEFAULT_DEEPSEEK_BASE_URL = "https://api.deepseek.com/v1"
 DEFAULT_LLM_MODEL = "qwen3.8-flash"
 DEFAULT_EMBEDDING_MODEL = "text-embedding-async-v2"
 DEFAULT_EMBEDDING_DIMENSIONS = 1536
@@ -185,6 +186,9 @@ class AppSettings(BaseModel):
     rerank_api_key: str = ""
     rerank_model: str = ""
 
+    deepseek_base_url: str = DEFAULT_DEEPSEEK_BASE_URL
+    deepseek_api_key: str = ""
+
     data_dir: Path = Field(default_factory=lambda: REPO_ROOT / "data")
 
     @property
@@ -220,6 +224,17 @@ class AppSettings(BaseModel):
     @property
     def llm_configured(self) -> bool:
         return _is_real_api_key(self.llm_api_key)
+
+    @property
+    def deepseek_configured(self) -> bool:
+        return _is_real_api_key(self.deepseek_api_key)
+
+    def resolve_llm_credentials(self, model_name: str | None = None) -> tuple[str, str, str]:
+        """Return (base_url, api_key, model) routing deepseek-* models to DeepSeek API when configured."""
+        target_model = (model_name or self.llm_model).strip() or self.llm_model
+        if "deepseek" in target_model.lower() and self.deepseek_configured:
+            return self.deepseek_base_url, self.deepseek_api_key, target_model
+        return self.llm_base_url, self.llm_api_key, target_model
 
     @property
     def embedding_configured(self) -> bool:
@@ -305,5 +320,8 @@ def load_settings(
         rerank_base_url=env.get("RERANK_BASE_URL", "").strip(),
         rerank_api_key=env.get("RERANK_API_KEY", "").strip(),
         rerank_model=env.get("RERANK_MODEL", "").strip(),
+        deepseek_base_url=env.get("DEEPSEEK_BASE_URL", DEFAULT_DEEPSEEK_BASE_URL).strip()
+        or DEFAULT_DEEPSEEK_BASE_URL,
+        deepseek_api_key=env.get("DEEPSEEK_API_KEY", "").strip(),
         data_dir=_resolve_data_dir(env.get("DATA_DIR")),
     )
