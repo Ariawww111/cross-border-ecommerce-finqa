@@ -70,6 +70,10 @@ class OpenAICompatibleLLMClient:
         }
         if "dashscope.aliyuncs.com" in self.base_url.lower() or "qwen" in self.model.lower():
             kwargs["extra_body"] = {"enable_thinking": thinking}
+        elif "deepseek" in self.base_url.lower() or "deepseek" in self.model.lower():
+            kwargs["extra_body"] = {
+                "thinking": {"type": "enabled" if thinking else "disabled"}
+            }
 
         if thinking:
             # Use streaming in thinking mode to avoid idle HTTP disconnects during long CoT generation.

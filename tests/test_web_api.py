@@ -211,6 +211,20 @@ def test_openai_compatible_llm_passes_enable_thinking_extra_body() -> None:
     llm.generate([{"role": "user", "content": "hi"}], enable_thinking=True)
     assert captured_kwargs[-1]["extra_body"] == {"enable_thinking": True}
 
+    ds_llm = OpenAICompatibleLLMClient(
+        base_url="https://api.deepseek.com/v1",
+        api_key="sk-ds-test",
+        model="deepseek-flash",
+        default_enable_thinking=False,
+    )
+    ds_llm.client = SimpleNamespace(chat=SimpleNamespace(completions=_DummyCompletions()))  # type: ignore[assignment]
+
+    ds_llm.generate([{"role": "user", "content": "hi"}])
+    assert captured_kwargs[-1]["extra_body"] == {"thinking": {"type": "disabled"}}
+
+    ds_llm.generate([{"role": "user", "content": "hi"}], enable_thinking=True)
+    assert captured_kwargs[-1]["extra_body"] == {"thinking": {"type": "enabled"}}
+
 
 def test_deliverable_screenshots_exist_and_are_valid_png() -> None:
     screenshots_dir = Path(__file__).resolve().parent.parent / "docs" / "screenshots"
